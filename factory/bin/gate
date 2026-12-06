@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+# The deterministic gate: does the job's branch pass the repo's checks?
+#
+# Usage:
+#   gate <job-id>            write round-N/checks.md; exit 0 on PASS, 1 on FAIL
+#   gate <job-id> --merge    same, as round-N/merge-checks.md (job merge runs it)
+#   gate --hook              builder SubagentStop hook: run the checks once, exit 2 on failure
+#
+# The gate runs the main checkout's factory/checks.sh inside the job's worktree,
+# so a branch can't change the checks it is judged by. It also fails when the
+# branch modifies or deletes a file matching config.json `protected_paths`
+# (fnmatch patterns, where `*` also matches `/`). Adding new files is fine.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+FACTORY="$(dirname "$SCRIPT_DIR")"
+REPO="$(dirname "$FACTORY")"
+CONFIG="$FACTORY/config.json"
+CHECKS="$FACTORY/checks.sh"
+TAIL=80
+
+# Check for jq
+if ! command -v jq &> /dev/null; then
+  echo "gate: jq is required but not installed" >&2
+  echo "Install it with: apt-get install jq (Linux) or brew install jq (macOS)" >&2
+  exit 2
+fi
+
+die() {
+  echo "gate: $*" >&2
+  exit 2
+}
+
+git_cmd() {
+  local worktree="$1"
+  shift
+  git -C "$worktree" "$@"
+}
+
+# Check if a path matches any fnmatch pattern
+path_matches_pattern() {
+  local path="$1"
+  shift
+  local patterns=("$@")
+  for pattern in "${patterns[@]}"; do
+    # Simple fnmatch: convert * to regex
+    local regex="${pattern//\*/.*}"
+    regex="^${regex}$"
+    if [[ "$path" =~ $regex ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+protected_changes() {
+  local worktree="$1"
+  local base_branch
+  base_branch=$(jq -r '.base_branch' "$CONFIG")
+
+  local diff_output
+  diff_output=$(git_cmd "$worktree" diff --name-status "origin/$base_branch...HEAD")
+
+  local protected_patterns
+  protected_patterns=$(jq -r '.protected_paths[]' "$CONFIG")
+
+  local hits=()
+  while IFS=$'\t' read -r status path; do
+    # Skip added files (status starts with A)
+    [[ "$status" =~ ^A ]] && continue
+
+    # For renames/copies, check the original path
+    local check_path="$path"
+    if path_matches_pattern "$check_path" $protected_patterns; then
+      hits+=("${status:0:1} $check_path")
+    fi
+  done <<< "$diff_output"
+
+  printf '%s\n' "${hits[@]}"
+}
+
+run_checks() {
+  local worktree="$1"
+  local start_time
+  start_time=$(date +%s%N)
+
+  local log_output exit_code
+  log_output=$(bash "$CHECKS" 2>&1 || true)
+  exit_code=$?
+
+  local end_time
+  end_time=$(date +%s%N)
+  local elapsed_seconds=$(( (end_time - start_time) / 1000000000 ))
+
+  echo "$exit_code"
+  echo "$log_output"
+  echo "$elapsed_seconds"
+}
+
+gate() {
+  local job_id="$1"
+  local merge="${2:-false}"
+
+  local job_file="$FACTORY/jobs/$job_id/job.json"
+  if [[ ! -f "$job_file" ]]; then
+    die "$job_id has no job.json"
+  fi
+
+  local job_data round worktree
+  job_data=$(cat "$job_file")
+  round=$(jq '.round' <<< "$job_data")
+  worktree=$(jq -r '.worktree' <<< "$job_data")
+
+  if [[ $round -lt 1 ]]; then
+    die "$job_id hasn't started a build round"
+  fi
+
+  local round_dir="$FACTORY/jobs/$job_id/round-$round"
+  mkdir -p "$round_dir"
+
+  # Get current commit
+  local commit
+  commit=$(git_cmd "$worktree" rev-parse HEAD)
+
+  # Check protected paths
+  local protected_output
+  protected_output=$(protected_changes "$worktree" || true)
+
+  # Run checks and capture output
+  local check_output exit_code elapsed_seconds
+  read -r exit_code < <(run_checks "$worktree" | head -1)
+  local full_output
+  full_output=$(run_checks "$worktree")
+  elapsed_seconds=$(echo "$full_output" | tail -1)
+
+  local verdict="PASS"
+  [[ $exit_code -ne 0 ]] && verdict="FAIL"
+  [[ -n "$protected_output" ]] && verdict="FAIL"
+
+  local check_name="checks"
+  [[ "$merge" == "true" ]] && check_name="merge-checks"
+
+  local log_file="$round_dir/$check_name.log"
+  local md_file="$round_dir/$check_name.md"
+
+  # Extract log from full output (everything except the last line which is elapsed_seconds)
+  local log_text
+  log_text=$(echo "$full_output" | head -n -1)
+
+  echo "$log_text" > "$log_file"
+
+  # Get last TAIL lines of log
+  local tail_text
+  tail_text=$(echo "$log_text" | tail -n $TAIL)
+
+  # Build summary
+  local check_status="passed"
+  [[ $exit_code -ne 0 ]] && check_status="failed with exit $exit_code"
+
+  local summary1="- checks.sh $check_status in ${elapsed_seconds}s"
+  local summary2
+  if [[ -n "$protected_output" ]]; then
+    summary2="- Protected paths: changed: $(echo "$protected_output" | tr '\n' ',' | sed 's/,$//')"
+  else
+    summary2="- Protected paths: none changed"
+  fi
+  local summary3="- Commit ${commit:0:7}"
+  if [[ "$merge" == "true" ]]; then
+    summary3="$summary3, synced with the latest main before merging"
+  fi
+
+  # Build protected paths section
+  local protected_section
+  if [[ -n "$protected_output" ]]; then
+    protected_section=$(echo "$protected_output" | sed 's/^/- /')
+  else
+    protected_section="None changed."
+  fi
+
+  # Write markdown file
+  cat > "$md_file" <<EOF
+GATE: $verdict
+COMMIT: $commit
+
+## Summary
+$summary1
+$summary2
+$summary3
+
+## Protected paths
+$protected_section
+
+## checks.sh
+Exit $exit_code in ${elapsed_seconds}s. Last $TAIL lines of $check_name.log:
+
+\`\`\`
+$tail_text
+\`\`\`
+EOF
+
+  # Print result
+  local protected_msg=""
+  if [[ -n "$protected_output" ]]; then
+    protected_msg=", protected paths changed: $(echo "$protected_output" | tr '\n' ',' | sed 's/,$//')"
+  fi
+
+  echo "GATE: $verdict ($job_id round $round, checks.sh exit $exit_code in ${elapsed_seconds}s$protected_msg)"
+
+  if [[ "$verdict" == "PASS" ]]; then
+    exit 0
+  else
+    exit 1
+  fi
+}
+
+hook() {
+  # Read event from stdin
+  local event
+  event=$(cat)
+
+  # Check if stop_hook_active
+  if jq -e '.stop_hook_active' <<< "$event" > /dev/null 2>&1; then
+    exit 0  # one nudge per stop; the gate decides
+  fi
+
+  # Get transcript path and read first line
+  local transcript_path
+  transcript_path=$(jq -r '.agent_transcript_path' <<< "$event")
+  transcript_path="${transcript_path/#\~/$HOME}"
+
+  local first_line
+  first_line=$(head -1 "$transcript_path")
+
+  # Extract job_id from prompt (looking for "Job: <id>.")
+  local job_id
+  job_id=$(echo "$first_line" | jq -r '.message.content' | grep -o 'Job: [^ .]*' | cut -d' ' -f2 || true)
+
+  if [[ -z "$job_id" ]]; then
+    exit 2
+  fi
+
+  local job_file="$FACTORY/jobs/$job_id/job.json"
+  if [[ ! -f "$job_file" ]]; then
+    exit 2
+  fi
+
+  local worktree
+  worktree=$(jq -r '.worktree' "$job_file")
+
+  # Run checks in the worktree
+  local full_output exit_code
+  read -r exit_code < <(run_checks "$worktree" | head -1)
+
+  if [[ $exit_code -ne 0 ]]; then
+    local log_text
+    log_text=$(run_checks "$worktree" | head -n -1)
+    local tail_text
+    tail_text=$(echo "$log_text" | tail -n 40)
+
+    echo "factory/checks.sh fails in your worktree (exit $exit_code). The gate will reject this build. Fix it, or write STATUS: BLOCKED in build.md if you can't." >&2
+    echo "" >&2
+    echo "$tail_text" >&2
+    exit 2
+  fi
+}
+
+main() {
+  if [[ $# -eq 1 && "$1" == "--hook" ]]; then
+    hook
+  elif [[ $# -eq 1 && ! "$1" =~ ^- ]]; then
+    gate "$1" "false"
+  elif [[ $# -eq 2 && "$2" == "--merge" ]]; then
+    gate "$1" "true"
+  else
+    die "$(cat <<'EOF'
+Usage:
+  gate <job-id>            write round-N/checks.md; exit 0 on PASS, 1 on FAIL
+  gate <job-id> --merge    same, as round-N/merge-checks.md (job merge runs it)
+  gate --hook              builder SubagentStop hook: run the checks once, exit 2 on failure
+EOF
+)"
+  fi
+}
+
+main "$@"

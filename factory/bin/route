@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Map intake's risk and surfaces to the job's agent set.
+#
+# Usage: route <job-id>
+#
+# Reads `risk` and `surfaces` from intake.md (through job.json), looks them up in
+# config.json's `routing` and `surface_reviewers` tables, and records the result
+# in job.json with `job agents`. Prints the agent set.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+FACTORY="$(dirname "$SCRIPT_DIR")"
+CONFIG="$FACTORY/config.json"
+
+# Check for jq
+if ! command -v jq &> /dev/null; then
+  echo "route: jq is required but not installed" >&2
+  echo "Install it with: apt-get install jq (Linux) or brew install jq (macOS)" >&2
+  exit 1
+fi
+
+die() {
+  echo "route: $*" >&2
+  exit 1
+}
+
+main() {
+  if [[ $# -ne 1 ]]; then
+    die "usage: route <job-id>"
+  fi
+
+  local job_id="$1"
+  local job_bin="$SCRIPT_DIR/job"
+
+  # Sync the job to get fresh intake data
+  if ! "$job_bin" sync "$job_id" > /dev/null; then
+    die "failed to sync job $job_id"
+  fi
+
+  local job_file="$FACTORY/jobs/$job_id/job.json"
+  if [[ ! -f "$job_file" ]]; then
+    die "no job $job_id"
+  fi
+
+  local config_data intake risk reviewers agents
+  config_data=$(cat "$CONFIG")
+  intake=$(jq '.intake' "$job_file")
+
+  if [[ "$intake" == "null" ]]; then
+    die "$job_id has no intake.md"
+  fi
+
+  local risk_name
+  risk_name=$(jq -r '.risk' <<< "$intake")
+
+  risk=$(jq ".routing[\"$risk_name\"]" "$config_data")
+  if [[ "$risk" == "null" ]]; then
+    local available_risks
+    available_risks=$(jq -r '.routing | keys | join(", ")' "$config_data")
+    die "risk '$risk_name' isn't in config.json routing ($available_risks)"
+  fi
+
+  # Start with risk reviewers
+  reviewers=$(jq -c '.' <<< "$risk")
+
+  # Add surface reviewers
+  local surfaces
+  surfaces=$(jq -r '.surfaces[]' <<< "$intake")
+  while IFS= read -r surface; do
+    local extra
+    extra=$(jq ".surface_reviewers[\"$surface\"]" "$config_data")
+    if [[ "$extra" == "null" ]]; then
+      local available_surfaces
+      available_surfaces=$(jq -r '.surface_reviewers | keys | join(", ")' "$config_data")
+      die "surface '$surface' isn't in config.json surface_reviewers ($available_surfaces)"
+    fi
+    reviewers=$(jq -s '.[0] * .[1]' <(echo "$reviewers") <(echo "$extra"))
+  done <<< "$surfaces"
+
+  # Create agents object and save it
+  agents=$(jq -n --argjson reviewers "$reviewers" '{reviewers: $reviewers}')
+
+  if ! "$job_bin" agents "$job_id" "$(echo "$agents" | jq -c '.')" > /dev/null; then
+    die "failed to record agents for $job_id"
+  fi
+
+  # Print the agent set
+  echo "$job_id: reviewers $(echo "$reviewers" | jq -r 'to_entries | map("\(.key) \(.value)") | join(", ")')"
+}
+
+main "$@"

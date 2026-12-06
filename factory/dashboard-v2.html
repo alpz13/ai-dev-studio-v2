@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Factory Queue - Dashboard</title>
+    <style>
+        :root {
+            --bg: #0f1419;
+            --panel: #16181f;
+            --card: #1c1f2a;
+            --line: #2a2d38;
+            --text: #e4e5ea;
+            --muted: #868ba0;
+            --faint: #5b6075;
+            --active: #8be9fd;
+            --pass: #50fa7b;
+            --changes: #ffb86c;
+            --fail: #ff5555;
+            --merged: #bd93f9;
+            --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        }
+
+        * { box-sizing: border-box; }
+        html, body { margin: 0; }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Header */
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+            padding: 20px 28px;
+            border-bottom: 1px solid var(--line);
+            background: var(--panel);
+            flex-wrap: wrap;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+        }
+
+        .header-info {
+            display: flex;
+            gap: 24px;
+            align-items: center;
+            font-family: var(--mono);
+            font-size: 12px;
+        }
+
+        .stat {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .stat-value {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--active);
+        }
+
+        .stat-label {
+            color: var(--muted);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--muted);
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--pass);
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        /* Queue Section */
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            gap: 24px;
+            padding: 24px 28px;
+            height: calc(100vh - 80px);
+            overflow: hidden;
+        }
+
+        .pipeline {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            overflow-y: auto;
+            padding-right: 8px;
+        }
+
+        .pipeline::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .pipeline::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .pipeline::-webkit-scrollbar-thumb {
+            background: var(--line);
+            border-radius: 3px;
+        }
+
+        /* Job Entry */
+        .job-entry {
+            display: grid;
+            grid-template-columns: 60px 1fr auto;
+            gap: 12px;
+            align-items: start;
+            padding: 12px 14px;
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            transition: all 0.15s ease;
+        }
+
+        .job-entry:hover {
+            background: rgba(139, 233, 253, 0.05);
+            border-color: var(--active);
+        }
+
+        .job-entry.blocked {
+            border-color: var(--fail);
+            background: rgba(255, 85, 85, 0.03);
+        }
+
+        .job-entry.waiting {
+            border-color: var(--changes);
+            background: rgba(255, 184, 108, 0.03);
+        }
+
+        .job-id {
+            font-family: var(--mono);
+            font-size: 11px;
+            color: var(--muted);
+            padding: 4px 6px;
+            background: rgba(139, 233, 253, 0.1);
+            border-radius: 4px;
+            text-align: center;
+            line-height: 1.4;
+        }
+
+        .job-info {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            min-width: 0;
+        }
+
+        .job-title {
+            font-size: 12px;
+            font-weight: 500;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .job-meta {
+            display: flex;
+            gap: 12px;
+            font-family: var(--mono);
+            font-size: 10px;
+            color: var(--faint);
+        }
+
+        .job-meta span {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .stage-badge {
+            font-family: var(--mono);
+            font-size: 10px;
+            font-weight: 600;
+            padding: 2px 8px;
+            border-radius: 4px;
+            background: rgba(139, 233, 253, 0.1);
+            color: var(--active);
+            white-space: nowrap;
+        }
+
+        .stage-badge.blocked {
+            background: rgba(255, 85, 85, 0.15);
+            color: var(--fail);
+        }
+
+        .stage-badge.waiting {
+            background: rgba(255, 184, 108, 0.15);
+            color: var(--changes);
+        }
+
+        .stage-badge.ready {
+            background: rgba(80, 250, 123, 0.15);
+            color: var(--pass);
+        }
+
+        .job-actions {
+            display: flex;
+            gap: 8px;
+            align-items: start;
+        }
+
+        .action-btn {
+            padding: 4px 8px;
+            font-family: var(--mono);
+            font-size: 10px;
+            background: none;
+            border: 1px solid var(--line);
+            border-radius: 4px;
+            color: var(--muted);
+            cursor: pointer;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+
+        .action-btn:hover {
+            border-color: var(--active);
+            color: var(--active);
+        }
+
+        /* Queue Status */
+        .queue-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 16px;
+            height: fit-content;
+            max-height: 100%;
+            overflow-y: auto;
+        }
+
+        .panel-title {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--muted);
+            margin: 0;
+        }
+
+        .queue-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .queue-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 10px;
+            font-family: var(--mono);
+            font-size: 11px;
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 4px;
+            border-left: 3px solid var(--faint);
+        }
+
+        .queue-item.new {
+            border-left-color: var(--active);
+        }
+
+        .queue-item.resume {
+            border-left-color: var(--pass);
+        }
+
+        .queue-item.hold {
+            border-left-color: var(--changes);
+        }
+
+        .queue-item.wait {
+            border-left-color: var(--fail);
+        }
+
+        .queue-action {
+            color: var(--faint);
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 9px;
+            letter-spacing: 0.05em;
+        }
+
+        .queue-action.new { color: var(--active); }
+        .queue-action.resume { color: var(--pass); }
+        .queue-action.hold { color: var(--changes); }
+        .queue-action.wait { color: var(--fail); }
+
+        /* Stage Pipeline */
+        .stage-flow {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-family: var(--mono);
+            font-size: 10px;
+            color: var(--faint);
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(139, 233, 253, 0.1);
+        }
+
+        .stage-dot {
+            width: 4px;
+            height: 4px;
+            border-radius: 50%;
+            background: var(--faint);
+        }
+
+        .stage-dot.active {
+            background: var(--active);
+            box-shadow: 0 0 8px var(--active);
+        }
+
+        .stage-name {
+            white-space: nowrap;
+        }
+
+        /* Empty state */
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            padding: 40px 20px;
+            color: var(--faint);
+            text-align: center;
+        }
+
+        .empty-state-icon {
+            font-size: 32px;
+            opacity: 0.5;
+        }
+
+        @media (max-width: 1200px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+
+            .queue-panel {
+                max-height: 300px;
+            }
+        }
+
+        @media (max-width: 768px) {
+            header {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .header-info {
+                width: 100%;
+                flex-wrap: wrap;
+            }
+
+            .job-entry {
+                grid-template-columns: 1fr;
+                gap: 8px;
+            }
+
+            .job-actions {
+                width: 100%;
+            }
+
+            .action-btn {
+                flex: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>🏭 Factory Queue</h1>
+    <div class="header-info">
+        <div class="stat">
+            <div class="stat-value" id="running">0</div>
+            <div class="stat-label">Running</div>
+        </div>
+        <div class="stat">
+            <div class="stat-value" id="waiting">0</div>
+            <div class="stat-label">Waiting</div>
+        </div>
+        <div class="stat">
+            <div class="stat-value" id="queued">0</div>
+            <div class="stat-label">Queued</div>
+        </div>
+        <div class="stat">
+            <div class="stat-value" id="cost">$0.00</div>
+            <div class="stat-label">Total Cost</div>
+        </div>
+    </div>
+    <div class="status">
+        <div class="dot"></div>
+        <span id="lastUpdate">connecting...</span>
+    </div>
+</header>
+
+<div class="container">
+    <div class="pipeline" id="pipeline"></div>
+
+    <div class="queue-panel">
+        <h3 class="panel-title">📋 Queue Status</h3>
+        <div class="queue-list" id="queueList"></div>
+    </div>
+</div>
+
+<script>
+    const POLL_INTERVAL = 2000
+    const STAGES = ['intake', 'needs-info', 'spec', 'build', 'gate', 'review', 'approve', 'merging', 'merged', 'rejected', 'needs-human']
+
+    let jobs = []
+    let queueData = []
+    let lastUpdateTime = null
+
+    // Format time elapsed
+    function formatElapsed(job) {
+        const end = job.ended ? new Date(job.ended) : new Date()
+        const start = new Date(job.started)
+        const ms = end - start
+        const mins = Math.floor(ms / 60000)
+        if (mins >= 60) {
+            const hrs = Math.floor(mins / 60)
+            return `${hrs}h${String(mins % 60).padStart(2, '0')}m`
+        }
+        return `${mins}m`
+    }
+
+    // Fetch job list
+    async function loadJobs() {
+        try {
+            let listing = await fetch('jobs/', { cache: 'no-store' }).then(r => r.text())
+            const doc = new DOMParser().parseFromString(listing, 'text/html')
+            const ids = [...doc.querySelectorAll('a')]
+                .map(a => decodeURIComponent(a.getAttribute('href')))
+                .filter(h => h.endsWith('/'))
+                .map(h => h.slice(0, -1))
+                .sort()
+
+            jobs = await Promise.all(ids.map(async (id) => {
+                try {
+                    const json = await fetch(`jobs/${id}/job.json`, { cache: 'no-store' }).then(r => r.json())
+                    return json
+                } catch {
+                    return null
+                }
+            })).then(all => all.filter(Boolean))
+
+            return jobs
+        } catch (err) {
+            console.error('Failed to load jobs:', err)
+            return []
+        }
+    }
+
+    // Load queue data
+    async function loadQueueData() {
+        try {
+            const response = await fetch('factory/bin/job queue')
+            const text = await response.text()
+            queueData = text.trim().split('\n').map(line => {
+                const [action, issue, job, stage, note] = line.split('\t').map(s => s || '-')
+                return { action, issue, job, stage, note }
+            })
+            return queueData
+        } catch (err) {
+            console.error('Failed to load queue:', err)
+            return []
+        }
+    }
+
+    // Get stage icon/emoji
+    function getStageIcon(stage) {
+        const icons = {
+            'intake': '📥',
+            'spec': '📝',
+            'build': '🔨',
+            'gate': '🚪',
+            'review': '👀',
+            'approve': '✅',
+            'merging': '🔗',
+            'merged': '✨',
+            'rejected': '❌',
+            'needs-human': '👤',
+            'needs-info': '❓'
+        }
+        return icons[stage] || '•'
+    }
+
+    // Get stage status class
+    function getStageClass(stage) {
+        if (['needs-human', 'needs-info'].includes(stage)) return 'waiting'
+        if (stage === 'merged' || stage === 'rejected') return 'done'
+        return 'running'
+    }
+
+    // Create stage flow visualization
+    function createStageFlow(job) {
+        const stageIndex = STAGES.indexOf(job.stage)
+        const dots = STAGES
+            .slice(0, 9)
+            .map((stage, idx) => {
+                const isActive = idx <= stageIndex
+                return `<span class="stage-dot ${isActive ? 'active' : ''}"></span><span class="stage-name">${getStageIcon(stage)}</span>`
+            })
+            .join('')
+        return `<div class="stage-flow">${dots}</div>`
+    }
+
+    // Render pipeline
+    async function renderPipeline() {
+        const pipeline = document.getElementById('pipeline')
+
+        if (jobs.length === 0) {
+            pipeline.innerHTML = `
+                <div class="empty-state">
+                    <div class="empty-state-icon">🌚</div>
+                    <div>No jobs yet</div>
+                    <div style="font-size: 11px; color: var(--muted);">Create a GitHub issue with 'factory' label to get started</div>
+                </div>
+            `
+            return
+        }
+
+        const html = jobs.map(job => {
+            const statusClass = getStageClass(job.stage)
+            const badgeClass = statusClass === 'waiting' ? 'waiting' : (statusClass === 'done' ? 'ready' : '')
+
+            return `
+                <div class="job-entry ${statusClass}">
+                    <div class="job-id">${job.id.split('-')[0]}</div>
+                    <div class="job-info">
+                        <div class="job-title">#${job.issue} · ${job.title}</div>
+                        <div class="job-meta">
+                            <span>💰 $${Number(job.cost_usd).toFixed(2)}</span>
+                            <span>⏱️ ${formatElapsed(job)}</span>
+                            ${job.intake?.risk ? `<span>⚡ ${job.intake.risk}</span>` : ''}
+                        </div>
+                        <div class="job-meta">
+                            <span>${job.pr ? `🔗 PR #${job.pr}` : '📂 Draft'}</span>
+                            ${job.round ? `<span>🔄 R${job.round}/${job.round_limit}</span>` : ''}
+                        </div>
+                        ${createStageFlow(job)}
+                    </div>
+                    <div class="job-actions">
+                        <span class="stage-badge ${badgeClass}">${getStageIcon(job.stage)} ${job.stage}</span>
+                        ${job.stage === 'needs-human' ? `<button class="action-btn">💬 Feedback</button>` : ''}
+                    </div>
+                </div>
+            `
+        }).join('')
+
+        pipeline.innerHTML = html
+    }
+
+    // Render queue
+    function renderQueue() {
+        const queueList = document.getElementById('queueList')
+
+        if (queueData.length === 0) {
+            queueList.innerHTML = '<div style="color: var(--faint); font-size: 11px;">No queue data</div>'
+            return
+        }
+
+        const html = queueData.slice(0, 15).map(item => `
+            <div class="queue-item ${item.action}">
+                <span class="queue-action ${item.action}">${item.action.toUpperCase()}</span>
+                <span>Issue #${item.issue}</span>
+            </div>
+        `).join('')
+
+        queueList.innerHTML = html
+    }
+
+    // Update stats
+    function updateStats() {
+        const running = jobs.filter(j => !['merged', 'rejected', 'needs-human', 'needs-info'].includes(j.stage)).length
+        const waiting = jobs.filter(j => ['needs-human', 'needs-info'].includes(j.stage)).length
+        const queued = queueData.filter(q => ['new', 'hold'].includes(q.action)).length
+        const cost = jobs.reduce((sum, j) => sum + Number(j.cost_usd), 0)
+
+        document.getElementById('running').textContent = running
+        document.getElementById('waiting').textContent = waiting
+        document.getElementById('queued').textContent = queued
+        document.getElementById('cost').textContent = `$${cost.toFixed(2)}`
+        document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString()
+    }
+
+    // Poll for updates
+    async function poll() {
+        try {
+            await loadJobs()
+            await loadQueueData()
+            await renderPipeline()
+            renderQueue()
+            updateStats()
+        } catch (err) {
+            console.error('Poll error:', err)
+        }
+    }
+
+    // Initial load and polling
+    poll()
+    setInterval(poll, POLL_INTERVAL)
+</script>
+
+</body>
+</html>

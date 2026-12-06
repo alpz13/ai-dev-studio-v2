@@ -6,17 +6,18 @@
     <title>Factory Queue - Dashboard</title>
     <style>
         :root {
-            --bg: #0f1419;
-            --panel: #16181f;
-            --card: #1c1f2a;
-            --line: #2a2d38;
+            --bg: #14151b;
+            --panel: #1a1c24;
+            --card: #20222c;
+            --card-hover: #252835;
+            --line: #2b2e3b;
             --text: #e4e5ea;
             --muted: #868ba0;
             --faint: #5b6075;
             --active: #8be9fd;
             --pass: #50fa7b;
             --changes: #ffb86c;
-            --fail: #ff5555;
+            --human: #ff5555;
             --merged: #bd93f9;
             --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         }
@@ -29,6 +30,7 @@
             font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
             -webkit-font-smoothing: antialiased;
         }
+        button { font: inherit; color: inherit; }
 
         /* Header */
         header {
@@ -81,7 +83,11 @@
             align-items: center;
             gap: 8px;
             color: var(--muted);
+            font-family: var(--mono);
+            font-size: 12px;
         }
+
+        .status.error { color: var(--human); }
 
         .dot {
             width: 8px;
@@ -89,145 +95,245 @@
             border-radius: 50%;
             background: var(--pass);
             animation: pulse 2s ease-in-out infinite;
+            flex: none;
         }
+
+        .status.error .dot { background: var(--human); }
 
         @keyframes pulse {
             0%, 100% { opacity: 1; }
             50% { opacity: 0.4; }
         }
 
-        /* Queue Section */
-        .container {
+        .banner {
+            margin: 12px 28px 0;
+            padding: 10px 14px;
+            border: 1px solid var(--human);
+            border-radius: 8px;
+            color: var(--human);
+            font-family: var(--mono);
+            font-size: 12px;
+        }
+
+        /* Board */
+        .board {
             display: grid;
-            grid-template-columns: 1fr 350px;
-            gap: 24px;
-            padding: 24px 28px;
-            height: calc(100vh - 80px);
-            overflow: hidden;
-        }
-
-        .pipeline {
-            display: flex;
-            flex-direction: column;
-            gap: 16px;
-            overflow-y: auto;
-            padding-right: 8px;
-        }
-
-        .pipeline::-webkit-scrollbar {
-            width: 6px;
-        }
-
-        .pipeline::-webkit-scrollbar-track {
-            background: transparent;
-        }
-
-        .pipeline::-webkit-scrollbar-thumb {
-            background: var(--line);
-            border-radius: 3px;
-        }
-
-        /* Job Entry */
-        .job-entry {
-            display: grid;
-            grid-template-columns: 60px 1fr auto;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
             gap: 12px;
+            padding: 24px 28px 32px;
             align-items: start;
-            padding: 12px 14px;
+        }
+
+        .col { min-width: 0; }
+
+        .col-head {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 0 2px 10px;
+            border-bottom: 1px solid var(--line);
+            margin-bottom: 12px;
+            position: relative;
+        }
+
+        .col-head h2 {
+            margin: 0;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .col-head .who {
+            font-size: 11px;
+            color: var(--faint);
+            font-family: var(--mono);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .col-head .count {
+            margin-left: auto;
+            font-family: var(--mono);
+            font-size: 11px;
+            color: var(--muted);
+        }
+
+        .col:not(:last-child):not(:nth-last-child(2)) .col-head::after {
+            content: "\203A";
+            position: absolute;
+            right: -10px;
+            top: -2px;
+            color: var(--faint);
+            font-size: 16px;
+        }
+
+        .col.human .col-head { border-bottom-color: color-mix(in srgb, var(--human) 55%, transparent); }
+        .col.human h2 { color: var(--human); }
+        .col.merged-col h2 { color: var(--merged); }
+
+        .empty {
+            color: var(--faint);
+            font-size: 12px;
+            padding: 4px 2px;
+        }
+
+        /* Cards */
+        .card {
             background: var(--card);
             border: 1px solid var(--line);
-            border-radius: 8px;
-            transition: all 0.15s ease;
+            border-radius: 10px;
+            padding: 12px 12px 10px;
+            margin-bottom: 10px;
+            transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
         }
 
-        .job-entry:hover {
-            background: rgba(139, 233, 253, 0.05);
-            border-color: var(--active);
+        .card:hover {
+            background: var(--card-hover);
+            transform: translateY(-1px);
         }
 
-        .job-entry.blocked {
-            border-color: var(--fail);
-            background: rgba(255, 85, 85, 0.03);
+        .card.live { border-color: color-mix(in srgb, var(--active) 35%, var(--line)); }
+
+        .card.human {
+            border-color: var(--human);
+            box-shadow: 0 0 0 1px color-mix(in srgb, var(--human) 40%, transparent),
+            0 8px 24px -12px color-mix(in srgb, var(--human) 60%, transparent);
         }
 
-        .job-entry.waiting {
-            border-color: var(--changes);
-            background: rgba(255, 184, 108, 0.03);
+        .card.done { opacity: 0.72; }
+        .card.rejected .job-title { text-decoration: line-through; text-decoration-color: var(--faint); }
+
+        .card-top {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
         }
 
         .job-id {
             font-family: var(--mono);
             font-size: 11px;
             color: var(--muted);
-            padding: 4px 6px;
-            background: rgba(139, 233, 253, 0.1);
-            border-radius: 4px;
-            text-align: center;
-            line-height: 1.4;
-        }
-
-        .job-info {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
             min-width: 0;
-        }
-
-        .job-title {
-            font-size: 12px;
-            font-weight: 500;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
 
+        .pulse {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--active);
+            animation: breathe 1.6s ease-in-out infinite;
+            flex: none;
+        }
+
+        .flag {
+            margin-left: auto;
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--human);
+            white-space: nowrap;
+        }
+
+        .flag.wait { color: var(--changes); }
+
+        .job-title {
+            font-size: 13px;
+            line-height: 1.4;
+            margin: 0 0 6px;
+        }
+
+        .links {
+            display: flex;
+            gap: 10px;
+            font-family: var(--mono);
+            font-size: 11px;
+        }
+
+        .links a { color: var(--active); text-decoration: none; }
+        .links a:hover { text-decoration: underline; }
+        .links span { color: var(--faint); }
+
         .job-meta {
             display: flex;
-            gap: 12px;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 8px;
             font-family: var(--mono);
-            font-size: 10px;
-            color: var(--faint);
+            font-size: 10.5px;
+            color: var(--muted);
         }
 
-        .job-meta span {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-        }
+        .job-meta .risk-high { color: var(--human); }
+        .job-meta .risk-medium { color: var(--changes); }
 
         .stage-badge {
+            display: inline-block;
             font-family: var(--mono);
             font-size: 10px;
             font-weight: 600;
             padding: 2px 8px;
             border-radius: 4px;
-            background: rgba(139, 233, 253, 0.1);
+            background: color-mix(in srgb, var(--active) 12%, transparent);
             color: var(--active);
             white-space: nowrap;
+            margin-top: 8px;
         }
 
         .stage-badge.blocked {
-            background: rgba(255, 85, 85, 0.15);
-            color: var(--fail);
+            background: color-mix(in srgb, var(--human) 16%, transparent);
+            color: var(--human);
         }
 
         .stage-badge.waiting {
-            background: rgba(255, 184, 108, 0.15);
+            background: color-mix(in srgb, var(--changes) 16%, transparent);
             color: var(--changes);
         }
 
         .stage-badge.ready {
-            background: rgba(80, 250, 123, 0.15);
+            background: color-mix(in srgb, var(--pass) 14%, transparent);
             color: var(--pass);
         }
 
-        .job-actions {
+        /* Stage progress */
+        .stage-flow {
             display: flex;
-            gap: 8px;
-            align-items: start;
+            align-items: center;
+            gap: 5px;
+            margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px solid var(--line);
+        }
+
+        .stage-dot {
+            width: 5px;
+            height: 5px;
+            border-radius: 50%;
+            background: var(--faint);
+        }
+
+        .stage-dot.active {
+            background: var(--active);
+            box-shadow: 0 0 8px var(--active);
+        }
+
+        .hint {
+            margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px solid var(--line);
+            font-family: var(--mono);
+            font-size: 10.5px;
+            color: var(--muted);
+            line-height: 1.6;
+            overflow-wrap: anywhere;
         }
 
         .action-btn {
+            margin-top: 8px;
             padding: 4px 8px;
             font-family: var(--mono);
             font-size: 10px;
@@ -236,7 +342,7 @@
             border-radius: 4px;
             color: var(--muted);
             cursor: pointer;
-            transition: all 0.15s ease;
+            transition: border-color 0.15s ease, color 0.15s ease;
             white-space: nowrap;
         }
 
@@ -245,18 +351,22 @@
             color: var(--active);
         }
 
+        @keyframes breathe {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.25; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .dot, .pulse { animation: none; }
+        }
+
         /* Queue Status */
         .queue-panel {
-            display: flex;
-            flex-direction: column;
-            gap: 16px;
+            margin: 0 28px 32px;
             background: var(--panel);
             border: 1px solid var(--line);
             border-radius: 8px;
             padding: 16px;
-            height: fit-content;
-            max-height: 100%;
-            overflow-y: auto;
         }
 
         .panel-title {
@@ -265,18 +375,18 @@
             text-transform: uppercase;
             letter-spacing: 0.08em;
             color: var(--muted);
-            margin: 0;
+            margin: 0 0 12px;
         }
 
         .queue-list {
             display: flex;
-            flex-direction: column;
+            flex-wrap: wrap;
             gap: 8px;
         }
 
         .queue-item {
             display: flex;
-            justify-content: space-between;
+            gap: 10px;
             align-items: center;
             padding: 8px 10px;
             font-family: var(--mono);
@@ -287,21 +397,10 @@
             border-left: 3px solid var(--faint);
         }
 
-        .queue-item.new {
-            border-left-color: var(--active);
-        }
-
-        .queue-item.resume {
-            border-left-color: var(--pass);
-        }
-
-        .queue-item.hold {
-            border-left-color: var(--changes);
-        }
-
-        .queue-item.wait {
-            border-left-color: var(--fail);
-        }
+        .queue-item.new { border-left-color: var(--active); }
+        .queue-item.resume { border-left-color: var(--pass); }
+        .queue-item.hold { border-left-color: var(--changes); }
+        .queue-item.wait { border-left-color: var(--human); }
 
         .queue-action {
             color: var(--faint);
@@ -314,62 +413,15 @@
         .queue-action.new { color: var(--active); }
         .queue-action.resume { color: var(--pass); }
         .queue-action.hold { color: var(--changes); }
-        .queue-action.wait { color: var(--fail); }
+        .queue-action.wait { color: var(--human); }
 
-        /* Stage Pipeline */
-        .stage-flow {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-family: var(--mono);
-            font-size: 10px;
-            color: var(--faint);
-            margin-top: 8px;
-            padding-top: 8px;
-            border-top: 1px solid rgba(139, 233, 253, 0.1);
-        }
-
-        .stage-dot {
-            width: 4px;
-            height: 4px;
-            border-radius: 50%;
-            background: var(--faint);
-        }
-
-        .stage-dot.active {
-            background: var(--active);
-            box-shadow: 0 0 8px var(--active);
-        }
-
-        .stage-name {
-            white-space: nowrap;
-        }
-
-        /* Empty state */
-        .empty-state {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 12px;
-            padding: 40px 20px;
-            color: var(--faint);
-            text-align: center;
-        }
-
-        .empty-state-icon {
-            font-size: 32px;
-            opacity: 0.5;
-        }
-
-        @media (max-width: 1200px) {
-            .container {
-                grid-template-columns: 1fr;
+        @media (max-width: 1100px) {
+            .board {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                row-gap: 28px;
             }
 
-            .queue-panel {
-                max-height: 300px;
-            }
+            .col-head::after { display: none; }
         }
 
         @media (max-width: 768px) {
@@ -383,18 +435,13 @@
                 flex-wrap: wrap;
             }
 
-            .job-entry {
+            .board {
                 grid-template-columns: 1fr;
-                gap: 8px;
+                padding: 16px 16px 24px;
             }
 
-            .job-actions {
-                width: 100%;
-            }
-
-            .action-btn {
-                flex: 1;
-            }
+            .banner { margin: 12px 16px 0; }
+            .queue-panel { margin: 0 16px 24px; }
         }
     </style>
 </head>
@@ -420,28 +467,42 @@
             <div class="stat-label">Total Cost</div>
         </div>
     </div>
-    <div class="status">
+    <div class="status" id="status">
         <div class="dot"></div>
         <span id="lastUpdate">connecting...</span>
     </div>
 </header>
 
-<div class="container">
-    <div class="pipeline" id="pipeline"></div>
+<div id="banner"></div>
 
-    <div class="queue-panel">
-        <h3 class="panel-title">📋 Queue Status</h3>
-        <div class="queue-list" id="queueList"></div>
-    </div>
-</div>
+<main class="board" id="board"></main>
+
+<section class="queue-panel">
+    <h3 class="panel-title">📋 Queue Status</h3>
+    <div class="queue-list" id="queueList"></div>
+</section>
 
 <script>
     const POLL_INTERVAL = 2000
-    const STAGES = ['intake', 'needs-info', 'spec', 'build', 'gate', 'review', 'approve', 'merging', 'merged', 'rejected', 'needs-human']
+
+    // Each stage lands in exactly one column; the board reads left to right.
+    const COLUMNS = [
+        { label: 'Intake', who: 'intake · fable', stages: ['intake', 'needs-info'] },
+        { label: 'Spec', who: 'spec-writer · opus', stages: ['spec'] },
+        { label: 'Build', who: 'builder · gate', stages: ['build', 'gate'] },
+        { label: 'Review', who: 'routed reviewers', stages: ['review'] },
+        { label: 'Approve', who: 'approver · merge', stages: ['approve', 'merging'] },
+        { label: 'Needs-human', who: 'you', stages: ['needs-human'], cls: 'human' },
+        { label: 'Done', who: 'merged · rejected', stages: ['merged', 'rejected'], cls: 'merged-col' }
+    ]
+    const KNOWN = new Set(COLUMNS.flatMap(c => c.stages))
+    const LIVE = new Set(['intake', 'spec', 'build', 'gate', 'review', 'approve', 'merging'])
 
     let jobs = []
     let queueData = []
-    let lastUpdateTime = null
+
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
     // Format time elapsed
     function formatElapsed(job) {
@@ -487,6 +548,7 @@
     async function loadQueueData() {
         try {
             const response = await fetch('factory/bin/job queue')
+            if (!response.ok) throw new Error(`queue: HTTP ${response.status}`)
             const text = await response.text()
             queueData = text.trim().split('\n').map(line => {
                 const [action, issue, job, stage, note] = line.split('\t').map(s => s || '-')
@@ -495,7 +557,8 @@
             return queueData
         } catch (err) {
             console.error('Failed to load queue:', err)
-            return []
+            queueData = []
+            return queueData
         }
     }
 
@@ -524,63 +587,89 @@
         return 'running'
     }
 
-    // Create stage flow visualization
-    function createStageFlow(job) {
-        const stageIndex = STAGES.indexOf(job.stage)
-        const dots = STAGES
-            .slice(0, 9)
-            .map((stage, idx) => {
-                const isActive = idx <= stageIndex
-                return `<span class="stage-dot ${isActive ? 'active' : ''}"></span><span class="stage-name">${getStageIcon(stage)}</span>`
-            })
+    // One dot per column, lit up to the column the card sits in
+    function createStageFlow(colIndex) {
+        const dots = COLUMNS
+            .map((c, idx) => `<span class="stage-dot ${idx <= colIndex ? 'active' : ''}" title="${esc(c.label)}"></span>`)
             .join('')
         return `<div class="stage-flow">${dots}</div>`
     }
 
-    // Render pipeline
-    async function renderPipeline() {
-        const pipeline = document.getElementById('pipeline')
+    // The example jobs keep their issue and PR numbers but have no URLs.
+    const link = (url, text) =>
+        url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${text}</a>` : `<span>${text}</span>`
 
-        if (jobs.length === 0) {
-            pipeline.innerHTML = `
-                <div class="empty-state">
-                    <div class="empty-state-icon">🌚</div>
-                    <div>No jobs yet</div>
-                    <div style="font-size: 11px; color: var(--muted);">Create a GitHub issue with 'factory' label to get started</div>
+    function links(job) {
+        const out = [link(job.issue_url, `issue #${esc(job.issue)}`)]
+        out.push(job.pr ? link(job.pr_url, `🔗 PR #${esc(job.pr)}`) : '<span>📂 Draft</span>')
+        return out.join('')
+    }
+
+    // Build one card
+    function card(job, colIndex) {
+        const statusClass = getStageClass(job.stage)
+        const badgeClass = statusClass === 'waiting' ? 'waiting'
+            : job.stage === 'merged' ? 'ready'
+                : job.stage === 'rejected' ? 'blocked' : ''
+        const live = LIVE.has(job.stage)
+        const human = job.stage === 'needs-human'
+        const done = job.stage === 'merged' || job.stage === 'rejected'
+        const flag = human ? '<span class="flag">your call</span>'
+            : job.stage === 'needs-info' ? '<span class="flag wait">asked author</span>'
+                : job.stage === 'rejected' ? '<span class="flag wait">rejected</span>' : ''
+        const risk = job.intake?.risk
+        const meta = [
+            risk ? `<span class="risk-${esc(risk)}">⚡ ${esc(risk)}</span>` : '',
+            `<span>💰 $${Number(job.cost_usd).toFixed(2)}</span>`,
+            `<span>⏱️ ${formatElapsed(job)}</span>`,
+            job.round ? `<span>🔄 R${esc(job.round)}/${esc(job.round_limit)}</span>` : ''
+        ].join('')
+
+        return `
+            <article class="card ${live ? 'live' : ''} ${human ? 'human' : ''} ${done ? 'done' : ''} ${esc(job.stage)}">
+                <div class="card-top">
+                    ${live ? '<span class="pulse" aria-label="running"></span>' : ''}
+                    <span class="job-id" title="${esc(job.id)}">${esc(job.id)}</span>
+                    ${flag}
                 </div>
-            `
-            return
+                <p class="job-title">#${esc(job.issue)} · ${esc(job.title)}</p>
+                <div class="links">${links(job)}</div>
+                <div class="job-meta">${meta}</div>
+                <span class="stage-badge ${badgeClass}">${getStageIcon(job.stage)} ${esc(job.stage)}</span>
+                ${createStageFlow(colIndex)}
+                ${human ? '<button class="action-btn">💬 Feedback</button>' : ''}
+            </article>
+        `
+    }
+
+    // Render the board: a column per stage group, cards placed by job.stage
+    function renderBoard() {
+        const board = document.getElementById('board')
+        const problems = []
+        const cards = COLUMNS.map(() => [])
+
+        for (const job of jobs) {
+            if (!KNOWN.has(job.stage)) {
+                problems.push(`Job ${job.id} has unknown stage "${job.stage}"`)
+                continue
+            }
+            const colIndex = COLUMNS.findIndex(c => c.stages.includes(job.stage))
+            cards[colIndex].push(card(job, colIndex))
         }
 
-        const html = jobs.map(job => {
-            const statusClass = getStageClass(job.stage)
-            const badgeClass = statusClass === 'waiting' ? 'waiting' : (statusClass === 'done' ? 'ready' : '')
-
-            return `
-                <div class="job-entry ${statusClass}">
-                    <div class="job-id">${job.id.split('-')[0]}</div>
-                    <div class="job-info">
-                        <div class="job-title">#${job.issue} · ${job.title}</div>
-                        <div class="job-meta">
-                            <span>💰 $${Number(job.cost_usd).toFixed(2)}</span>
-                            <span>⏱️ ${formatElapsed(job)}</span>
-                            ${job.intake?.risk ? `<span>⚡ ${job.intake.risk}</span>` : ''}
-                        </div>
-                        <div class="job-meta">
-                            <span>${job.pr ? `🔗 PR #${job.pr}` : '📂 Draft'}</span>
-                            ${job.round ? `<span>🔄 R${job.round}/${job.round_limit}</span>` : ''}
-                        </div>
-                        ${createStageFlow(job)}
-                    </div>
-                    <div class="job-actions">
-                        <span class="stage-badge ${badgeClass}">${getStageIcon(job.stage)} ${job.stage}</span>
-                        ${job.stage === 'needs-human' ? `<button class="action-btn">💬 Feedback</button>` : ''}
-                    </div>
+        // Newest first within a column.
+        board.innerHTML = COLUMNS.map((c, idx) => `
+            <section class="col ${c.cls || ''}">
+                <div class="col-head">
+                    <h2>${c.label}</h2><span class="who">${c.who}</span>
+                    <span class="count">${cards[idx].length || ''}</span>
                 </div>
-            `
-        }).join('')
+                ${cards[idx].reverse().join('') || '<div class="empty">—</div>'}
+            </section>
+        `).join('')
 
-        pipeline.innerHTML = html
+        document.getElementById('banner').innerHTML =
+            problems.map(p => `<div class="banner">${esc(p)}</div>`).join('')
     }
 
     // Render queue
@@ -593,9 +682,9 @@
         }
 
         const html = queueData.slice(0, 15).map(item => `
-            <div class="queue-item ${item.action}">
-                <span class="queue-action ${item.action}">${item.action.toUpperCase()}</span>
-                <span>Issue #${item.issue}</span>
+            <div class="queue-item ${esc(item.action)}">
+                <span class="queue-action ${esc(item.action)}">${esc(item.action).toUpperCase()}</span>
+                <span>Issue #${esc(item.issue)}</span>
             </div>
         `).join('')
 
@@ -618,14 +707,18 @@
 
     // Poll for updates
     async function poll() {
+        const status = document.getElementById('status')
         try {
             await loadJobs()
             await loadQueueData()
-            await renderPipeline()
+            renderBoard()
             renderQueue()
             updateStats()
+            status.className = 'status'
         } catch (err) {
             console.error('Poll error:', err)
+            status.className = 'status error'
+            document.getElementById('lastUpdate').textContent = err.message
         }
     }
 

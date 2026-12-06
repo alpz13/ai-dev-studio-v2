@@ -73,13 +73,6 @@ load_job() {
     die "no job $job_id"
   fi
 
-  # Try to acquire lock
-  local lock_file="$(job_dir "$job_id")/.lock"
-  if command -v flock &> /dev/null; then
-    exec 200>"$lock_file"
-    flock 200 || true
-  fi
-
   cat "$job_file"
 }
 
@@ -101,7 +94,7 @@ all_jobs() {
 
   for dir in "$JOBS"/*/; do
     if [[ -f "$dir/job.json" ]]; then
-      load_job "$(basename "$dir")"
+      load_job "$(basename "$dir")" | jq -c .
     fi
   done
 }
@@ -363,7 +356,7 @@ cmd_create() {
 
   local state queue_label
   state=$(echo "$issue_json" | jq -r '.state')
-  queue_label=$(jq -r '.labels.queue' "$CONFIG")
+  queue_label=$(jq -r '.labels.queue' "$CONFIG" | tr -d '\r')
 
   if [[ "$state" != "OPEN" ]]; then
     die "issue #$issue_num is $(echo "$state" | tr '[:upper:]' '[:lower:]')"
@@ -372,6 +365,7 @@ cmd_create() {
   # Check for queue label
   local has_label=0
   while IFS= read -r label; do
+    label=$(echo -n "$label" | tr -d '\r')
     if [[ "$label" == "$queue_label" ]]; then
       has_label=1
       break
@@ -451,10 +445,10 @@ cmd_create() {
 cmd_queue() {
   local concurrency queue_label base_branch needs_info_label needs_human_label
   concurrency=$(jq -r '.concurrency' "$CONFIG")
-  queue_label=$(jq -r '.labels.queue' "$CONFIG")
+  queue_label=$(jq -r '.labels.queue' "$CONFIG" | tr -d '\r')
   base_branch=$(jq -r '.base_branch' "$CONFIG")
-  needs_info_label=$(jq -r '.labels.needs_info' "$CONFIG")
-  needs_human_label=$(jq -r '.labels.needs_human' "$CONFIG")
+  needs_info_label=$(jq -r '.labels.needs_info' "$CONFIG" | tr -d '\r')
+  needs_human_label=$(jq -r '.labels.needs_human' "$CONFIG" | tr -d '\r')
 
   # Build job map
   declare -A job_map
@@ -572,7 +566,7 @@ cmd_advance() {
   job_id=$(echo "$job_data" | jq -r '.id')
   current_stage=$(echo "$job_data" | jq -r '.stage')
   job_path="$(job_dir "$job_id")"
-  queue_label=$(jq -r '.labels.queue' "$CONFIG")
+  queue_label=$(jq -r '.labels.queue' "$CONFIG" | tr -d '\r')
 
   # Validate transition
   local valid_next
@@ -593,7 +587,7 @@ cmd_advance() {
         die "$job_id: the PR isn't merged"
       fi
       if [[ "$current_stage" == "needs-human" ]]; then
-        needs_human_label=$(jq -r '.labels.needs_human' "$CONFIG")
+        needs_human_label=$(jq -r '.labels.needs_human' "$CONFIG" | tr -d '\r')
         gh_label issue "$( echo "$job_data" | jq -r '.issue')" "" "$needs_human_label"
       fi
       job_data=$(echo "$job_data" | jq '.stage = "merged" | .ended = "'$(now)'"')
@@ -742,7 +736,7 @@ cmd_advance() {
       fi
 
       local needs_human_label
-      needs_human_label=$(jq -r '.labels.needs_human' "$CONFIG")
+      needs_human_label=$(jq -r '.labels.needs_human' "$CONFIG" | tr -d '\r')
 
       local body
       body=$(tail -n +2 "$decision_md")

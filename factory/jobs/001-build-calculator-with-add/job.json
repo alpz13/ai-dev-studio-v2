@@ -1,0 +1,20 @@
+{
+  "id": "001-build-calculator-with-add",
+  "issue": 1,
+  "title": "Build calculator with add and minus operations",
+  "issue_url": "https://github.com/alpz13/ai-dev-studio-v2/issues/1",
+  "pr": null,
+  "pr_url": null,
+  "branch": "factory/001-build-calculator-with-add",
+  "worktree": "C:/Users/aleja/gitwork/ai-dev-studio-v2/.worktrees/001-build-calculator-with-add",
+  "stage": "intake",
+  "round": 0,
+  "round_limit": 3,
+  "intake": null,
+  "agents": null,
+  "gate": null,
+  "reviews": {},
+  "cost_usd": 0.0,
+  "started": "2026-12-06T16:17:06Z",
+  "ended": null
+}

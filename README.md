@@ -96,6 +96,8 @@ Gate FAIL blocks the job until the builder fixes it and pushes again.
 
 For more detailed architecture and development workflow, see [CLAUDE.md](CLAUDE.md).
 
+For the pipeline diagram and a stage-by-stage walkthrough, see [DESIGN.md](DESIGN.md).
+
 ### Key Files
 
 ```

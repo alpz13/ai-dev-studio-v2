@@ -115,19 +115,12 @@ require_slot() {
   local concurrency
   concurrency=$(jq -r '.concurrency' "$CONFIG")
 
-  local busy_count=0
-  local busy_jobs=""
+  local running_jobs_list
+  running_jobs_list=$(all_jobs | running_jobs | jq -r '.id' | wc -l)
 
-  while read -r job_data; do
-    local id
-    id=$(echo "$job_data" | jq -r '.id')
-    if [[ "$id" != "$job_id" ]]; then
-      busy_jobs="$busy_jobs $id"
-      ((busy_count++))
-    fi
-  done < <(all_jobs | running_jobs)
-
-  if [[ $busy_count -ge $concurrency ]]; then
+  if [[ $running_jobs_list -ge $concurrency ]]; then
+    local busy_jobs
+    busy_jobs=$(all_jobs | running_jobs | jq -r '.id' | tr '\n' ' ')
     die "concurrency $concurrency reached; running:$busy_jobs"
   fi
 }

@@ -524,9 +524,9 @@
             const doc = new DOMParser().parseFromString(listing, 'text/html')
             const ids = [...doc.querySelectorAll('a')]
                 .map(a => decodeURIComponent(a.getAttribute('href')))
-                .filter(h => h.endsWith('/') && h !== '../' && h !== './')
+                .filter(h => h.endsWith('/') && !h.includes('..') && !h.includes('.'))
                 .map(h => h.slice(0, -1))
-                .filter(h => h.length > 0)
+                .filter(h => h.length > 0 && /^[\w\-]+$/.test(h))
                 .sort()
 
             if (ids.length === 0) {

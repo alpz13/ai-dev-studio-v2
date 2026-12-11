@@ -751,6 +751,8 @@ cmd_advance() {
           gh pr ready "$pr" -q
         fi
         gh_comment pr "$pr" "### Factory: needs a human\n\n$body"
+        # Add PR-ready label
+        gh pr edit "$pr" --add-label "factory:pr-ready" -q
       else
         gh_comment issue "$(echo "$job_data" | jq -r '.issue')" "### Factory: needs a human\n\n$body"
       fi
@@ -821,6 +823,15 @@ cmd_merge() {
 
   # Delete branch
   git push origin --delete "$(echo "$job_data" | jq -r '.branch')" -q 2>/dev/null || true
+
+  # Add factory:reviewed label to PR and issue
+  gh pr edit "$pr" --add-label "factory:reviewed" -q
+  local issue
+  issue=$(echo "$job_data" | jq -r '.issue')
+  gh issue edit "$issue" --add-label "factory:reviewed" -q
+
+  # Close the issue
+  gh issue close "$issue" -q
 
   job_data=$(echo "$job_data" | jq '.stage = "merged" | .ended = "'$(now)'"')
   save_job "$job_data"

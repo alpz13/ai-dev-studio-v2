@@ -136,8 +136,8 @@ committed, so ignore only these two paths, never `.claude/` or `factory/`.
 gh label create factory --color 5319E7 --description "Build this with the software factory"
 gh label create factory:needs-info --color FBCA04 --description "The factory asked the author a question"
 gh label create factory:needs-human --color D93F0B --description "The factory needs a human decision on the PR"
-gh label create factory:pr-ready --color 1D76DB --description "PR is ready for review by human"
-gh label create factory:reviewed --color 0366D6 --description "Factory has reviewed this PR"
+gh label create factory:pr-ready --color 28A745 --description "PR is ready for review by human"
+gh label create factory:reviewed --color E83E8C --description "Factory has reviewed this PR"
 ```
 
 ## 3. Verify

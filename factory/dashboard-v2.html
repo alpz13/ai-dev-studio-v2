@@ -520,7 +520,7 @@
     // Fetch job list
     async function loadJobs() {
         try {
-            let listing = await fetch('factory/jobs/', { cache: 'no-store' }).then(r => r.text())
+            let listing = await fetch('jobs/', { cache: 'no-store' }).then(r => r.text())
             const doc = new DOMParser().parseFromString(listing, 'text/html')
             const ids = [...doc.querySelectorAll('a')]
                 .map(a => decodeURIComponent(a.getAttribute('href')))
@@ -530,7 +530,7 @@
 
             jobs = await Promise.all(ids.map(async (id) => {
                 try {
-                    const json = await fetch(`factory/jobs/${id}/job.json`, { cache: 'no-store' }).then(r => r.json())
+                    const json = await fetch(`jobs/${id}/job.json`, { cache: 'no-store' }).then(r => r.json())
                     return json
                 } catch {
                     return null

@@ -450,14 +450,14 @@
     // factory/bin/job writes each jobs/<id>/job.json.
     async function loadJobs() {
         let listing
-        try { listing = await fetchText('jobs/') } catch { return [] }
+        try { listing = await fetchText('factory/jobs/') } catch { return [] }
         const doc = new DOMParser().parseFromString(listing, 'text/html')
         const ids = [...doc.querySelectorAll('a')]
             .map((a) => decodeURIComponent(a.getAttribute('href')))
             .filter((h) => h.endsWith('/'))
             .map((h) => h.slice(0, -1))
             .sort()
-        return Promise.all(ids.map(async (id) => JSON.parse(await fetchText(`jobs/${id}/job.json`))))
+        return Promise.all(ids.map(async (id) => JSON.parse(await fetchText(`factory/jobs/${id}/job.json`))))
     }
 
     // ---- Drawer --------------------------------------------------------------
@@ -507,7 +507,7 @@
         $('d-title').textContent = job.title
         $('d-links').innerHTML = links(job)
 
-        const base = `jobs/${job.id}/`
+        const base = `factory/jobs/${job.id}/`
         const files = sortFiles(await listFiles(base))
         if (!openPath || !files.includes(openPath)) openPath = files[0] || null
 

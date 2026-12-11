@@ -6,7 +6,7 @@ This document describes the factory pipeline: how a GitHub issue carrying the `f
 
 ```mermaid
 graph TD;
-    issue(["GitHub issue carrying the factory label"]) --> intake
+  issue(["GitHub issue carrying the factory label"]) --> intake
 
     intake["intake - read the issue, scope it, rate risk and surfaces"]
     needs_info["needs-info - waiting on the issue author"]

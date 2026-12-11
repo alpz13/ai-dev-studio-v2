@@ -86,7 +86,7 @@ run_checks() {
   start_time=$(date +%s%N)
 
   local log_output exit_code
-  log_output=$(bash "$CHECKS" 2>&1 || true)
+  log_output=$(bash "$CHECKS" 2>&1)
   exit_code=$?
 
   local end_time

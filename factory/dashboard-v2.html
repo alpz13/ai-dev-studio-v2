@@ -520,7 +520,7 @@
     // Fetch job list
     async function loadJobs() {
         try {
-            let listing = await fetch('jobs/', { cache: 'no-store' }).then(r => r.text())
+            let listing = await fetch('factory/jobs/', { cache: 'no-store' }).then(r => r.text())
             const doc = new DOMParser().parseFromString(listing, 'text/html')
             const ids = [...doc.querySelectorAll('a')]
                 .map(a => decodeURIComponent(a.getAttribute('href')))
@@ -530,7 +530,7 @@
 
             jobs = await Promise.all(ids.map(async (id) => {
                 try {
-                    const json = await fetch(`jobs/${id}/job.json`, { cache: 'no-store' }).then(r => r.json())
+                    const json = await fetch(`factory/jobs/${id}/job.json`, { cache: 'no-store' }).then(r => r.json())
                     return json
                 } catch {
                     return null
@@ -544,16 +544,17 @@
         }
     }
 
-    // Load queue data
+    // Load queue data - derive from loaded jobs
     async function loadQueueData() {
         try {
-            const response = await fetch('factory/bin/job queue')
-            if (!response.ok) throw new Error(`queue: HTTP ${response.status}`)
-            const text = await response.text()
-            queueData = text.trim().split('\n').map(line => {
-                const [action, issue, job, stage, note] = line.split('\t').map(s => s || '-')
-                return { action, issue, job, stage, note }
-            })
+            // Build queue data from the jobs that are already loaded
+            queueData = jobs.map(job => ({
+                action: job.stage === 'merged' ? 'skip' : job.stage === 'needs-human' || job.stage === 'needs-info' ? 'wait' : 'resume',
+                issue: String(job.issue),
+                job: job.id,
+                stage: job.stage,
+                note: job.title
+            }))
             return queueData
         } catch (err) {
             console.error('Failed to load queue:', err)

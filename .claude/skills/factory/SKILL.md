@@ -13,9 +13,14 @@ moves. When a script refuses, its message says why. Fix the cause or stop and
 tell the user; never work around it.
 
 ```
-/factory run          drain the queue: every open `factory` issue, `concurrency` at a time; also resumes
-/factory run <n>      run one issue now
-/factory <anything>   talk to the factory: ask about jobs, give feedback, file a feature
+/factory run                              drain the queue: every open `factory` issue, `concurrency` at a time; also resumes
+/factory run <n>                          run one issue now
+/factory status                           show queue status and waiting items
+/factory create "<title>" "<description>" create a new issue and label it factory (doesn't start yet)
+/factory create-and-run "<title>" "<desc>" create an issue, label it, and start processing immediately
+/factory feedback <n> "<your feedback>"  give feedback on a needs-human job
+/factory reject <n> "<reason>"           reject or bench a needs-info or needs-human job
+/factory <anything>                       talk to the factory: ask about jobs, give feedback, file features
 ```
 
 ## The pipeline
@@ -188,53 +193,124 @@ Run one issue with the same steps. If `factory/bin/job queue` shows a job for
 it, resume that job; otherwise `factory/bin/job create <n>`. Finish with the
 summary line for that job.
 
-## /factory <anything>
+## /factory status
 
-Anything else after `/factory` is the user talking to the factory. Work out
-what they want and act on it. Every change of state still goes through the
-scripts. When it isn't clear which job they mean, or whether it's feedback or a
-new feature, ask.
+Show current queue status: jobs running, waiting for decisions, waiting for author replies.
+Display actionable items from the dashboard queue.
 
-- **A question** (status, cost, why a job escalated, what a reviewer said):
-  answer from `factory/bin/job summary`, `job.json` and the job's files. Here
-  you may read a file in full when the answer is in it.
-- **What needs them**: run `factory/bin/job queue`. For each `wait` line, say
-  what the job is waiting for: the question in `decision.md` for `needs-human`,
-  the question in `intake.md` for `needs-info`.
-- **Feedback on a `needs-human` job**: pass their words verbatim on stdin:
+## /factory create "<title>" "<description>"
 
-  ```bash
-  factory/bin/job feedback <n> <<'EOF'
-  <their feedback>
-  EOF
-  ```
+Create a new GitHub issue with:
+- Title: the short imperative title you provide
+- Body: the description (feature request, bug, task)
+- Label: automatically adds `factory` label
 
-  It saves `feedback-<k>.md` and starts the next round with a fresh round
-  budget. Go to **build** with
-  `The user gave feedback: read feedback-<k>.md and address it, push, and update build.md for round <N>.`
-  and continue like any job.
-- **Rejecting or benching a `needs-info` or `needs-human` job**: pass their
-  reason verbatim on stdin:
+Returns the issue number. Issue is queued but not started yet. Use `/factory run <n>` to start it,
+or run `/factory run` to drain the full queue when ready.
 
-  ```bash
-  factory/bin/job reject <n> <<'EOF'
-  <their reason>
-  EOF
-  ```
+**Example:**
+```
+/factory create "add dark mode" "Users want a dark mode toggle in settings. Should respect system preference."
+```
 
-  It saves `rejection.md`, posts the reason on the issue, removes the factory
-  labels, closes the job's PR if it has one, and moves the job to Done. The
-  issue stays open; to bring it back, delete `factory/jobs/<id>` and add the
-  `factory` label again.
-- **An answer to a `needs-info` question**: post their words on the issue with
-  `gh issue comment <n> --body "<their answer>"`, then
-  `factory/bin/job advance <id> intake` and go to **intake**.
-- **A new feature**: create the issue, then do **/factory run <n>** with the
-  new number:
+## /factory create-and-run "<title>" "<description>"
 
-  ```bash
-  gh issue create --label factory --title "<short imperative title>" --body "<the feature, verbatim>"
-  ```
+Create a new issue AND immediately start processing it. Combines `/factory create` + `/factory run <n>`.
+Useful for urgent issues that should start right away.
+
+**Example:**
+```
+/factory create-and-run "fix login bug" "Users getting 503 errors on login. Affects 15% of signups."
+```
+
+## /factory status
+
+Show what's waiting:
+- Jobs currently running (stage, model, cost)
+- Jobs waiting for human decision (PR links, what feedback is needed)
+- Jobs waiting for author reply (issue links, what question was asked)
+
+## /factory feedback <n> "<feedback>"
+
+Give feedback on a job waiting for human decision (needs-human stage):
+
+```bash
+factory/bin/job feedback <n> <<'EOF'
+<their feedback text>
+EOF
+```
+
+This saves `feedback-<k>.md` and starts the next build round with a fresh budget.
+Then continue job processing from the build stage.
+
+## /factory reject <n> "<reason>"
+
+Reject or bench a job that's waiting for a decision or author reply:
+
+```bash
+factory/bin/job reject <n> <<'EOF'
+<reason for rejection>
+EOF
+```
+
+This:
+- Saves `rejection.md` with your reason
+- Posts the reason on the GitHub issue
+- Removes all factory labels
+- Closes the job's PR if it has one
+- Marks job as Done
+
+The issue stays open in GitHub; to restart, delete `factory/jobs/<id>` and add the
+`factory` label again.
+
+## /factory <anything else>
+
+For any other input, work out what the user wants:
+
+- **A question** (status, cost, why escalated, review feedback):
+  Answer from `factory/bin/job summary <id>`, `job.json`, and job files.
+  
+- **What's waiting**: Run `factory/bin/job queue`. For each `wait` line, say
+  what it's waiting for: the question in `intake.md` (needs-info), or the
+  escalation reason in `decision.md` (needs-human).
+
+- **Show current status**: Call `/factory status` to list all waiting items.
+
+- **Ask for clarification**: If it's not clear what they want, ask which job
+  or what action they're interested in.
+
+## Console Workflow
+
+You can now fully control the factory from the Claude console without leaving the chat:
+
+```
+1. Create a new task from chat:
+   /factory create-and-run "add search" "Users want to search by name and email"
+   → Issue #42 created and processing starts
+   
+2. Monitor progress:
+   /factory status
+   → Shows running jobs, waiting items, costs
+   
+3. Answer questions from intake:
+   /factory
+   → Ask "what's waiting?" or see the status
+   → Copy the question, answer it in GitHub, then ask the factory to continue
+   
+4. Give feedback on escalated jobs:
+   /factory feedback 42 "PR looks good, but need to add error handling for network timeouts"
+   → Factory resumes build with your feedback
+   
+5. Reject a job if it's not right:
+   /factory reject 42 "Actually, let's do this differently. Close and I'll file a new issue."
+   → Job closed, reason posted on issue
+   
+6. Check status anytime:
+   /factory
+   → Ask about specific jobs, costs, or queue status
+```
+
+**All in the Claude console** — no need to switch to GitHub except to view PRs when needed.
 
 ## Guardrails
 
@@ -245,3 +321,5 @@ new feature, ask.
 - Agents push only their `factory/<job-id>` branch. Merges happen only through
   `factory/bin/job merge`, which uses `gh pr merge`. The factory never deploys.
 - One PR per issue, at most `max_rounds` rounds per job.
+- When creating issues from console, title must be short imperative, description
+  should be clear and complete (this becomes the GitHub issue body).

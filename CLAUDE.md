@@ -8,14 +8,25 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Quick Reference
 
+### From Claude Console
 | Task | Command |
 |------|---------|
 | Process all queued issues | `/factory run` |
 | Run one specific issue | `/factory run <n>` |
-| Check job status | `/factory` (ask the orchestrator) |
+| Create a new issue | `/factory create "title" "description"` |
+| Create and start issue | `/factory create-and-run "title" "description"` |
+| Check status | `/factory status` |
+| Give feedback | `/factory feedback <n> "your feedback"` |
+| Reject a job | `/factory reject <n> "reason"` |
+| Ask questions | `/factory` (talk to orchestrator) |
+
+### From Terminal
+| Task | Command |
+|------|---------|
 | View current queue | `factory/bin/job queue` |
 | Inspect job state | `cat factory/jobs/<id>/job.json` |
 | Read job summary | `factory/bin/job summary <id>` |
+| View dashboard | `cd factory && python3 -m http.server 8000` or `npx http-server -p 8000` |
 
 ## Running the Factory
 
@@ -33,12 +44,12 @@ Each `factory` label on a GitHub issue triggers intake. The issue flows through 
 
 The factory runs jobs through these stages, each handled by a specialized agent:
 
-1. **Intake** (Fable) — Reads issue, decides: ACCEPT | NEEDS-INFO | REJECT. Rates risk and surfaces (ui, security).
-2. **Spec** (Opus) — Writes specification based on intake scope.
-3. **Build** (Opus) — Writes code, commits to `factory/<job-id>` branch, opens draft PR. Runs up to `max_rounds` iterations.
+1. **Intake** (Fable-5.1) — Reads issue, decides: ACCEPT | NEEDS-INFO | REJECT. Rates risk and surfaces (ui, security).
+2. **Spec** (Opus-5-5) — Writes specification based on intake scope.
+3. **Build** (Routed by risk) — Writes code, commits to `factory/<job-id>` branch, opens draft PR. Model chosen from `routing` in config.json (low→Haiku, medium→Sonnet, high→Sonnet). Runs up to `max_rounds` iterations.
 4. **Gate** (Script) — Runs `factory/check.sh`; blocks on FAIL until builder fixes it.
-5. **Review** (Routed) — Parallel reviewers (models from `config.json` routing) inspect changes. CHANGES loops back to build.
-6. **Approve** (Opus) — Final decision: APPROVE (merge via `gh pr merge`) or ESCALATE (labels `factory:needs-human`).
+5. **Review** (Routed by surface) — Parallel reviewers (models from `surface_reviewers` in config.json) inspect changes. CHANGES loops back to build.
+6. **Approve** (Opus-5-5) — Final decision: APPROVE (merge via `gh pr merge`) or ESCALATE (labels `factory:needs-human`).
 
 Each build round includes build → gate → review. If reviewers request changes, another round starts. `max_rounds` limits total rounds per job.
 
@@ -70,16 +81,26 @@ If `jq` is unavailable, all scripts will exit with a clear error message.
 
 **factory/config.json** controls the factory's behavior:
 
-- `concurrency` — Max concurrent jobs (others hold in queue)
-- `max_rounds` — Build rounds per job before escalation
-- `base_branch` — Target branch (default: `main`)
-- `merge_method` — PR merge strategy
-- `labels` — GitHub labels for queue, needs-info, needs-human
+- `concurrency` — Max concurrent jobs (others hold in queue). Current: 3
+- `max_rounds` — Build rounds per job before escalation. Current: 3
+- `base_branch` — Target branch to merge into. Must exist on `origin/`. Current: `master`
+- `merge_method` — PR merge strategy (merge, squash, or rebase)
+- `labels` — GitHub labels for factory workflow:
+  - `queue` — Label for issues to process (`factory`)
+  - `needs_info` — When intake has questions (`factory:needs-info`)
+  - `needs_human` — When approver escalates (`factory:needs-human`)
+  - `pr_ready` — When PR is ready for human review (`factory:pr-ready`)
+  - `reviewed` — After factory approves and merges (`factory:reviewed`)
 - `routing` — Maps risk (`low`, `medium`, `high`) to models for builders
 - `surface_reviewers` — Routes specific surfaces (ui, security) to reviewer models
 - `protected_paths` — Files not modifiable by factory
 - `ports` — Port assignment for builder and reviewer dev servers
-- `prices_usd_per_mtok` — Model pricing for cost tracking; displayed in `factory/bin/job summary` per model
+  - `base` — Starting port (default: 5100); builder gets base + 10*n, reviewers get base+1+n, base+2+n
+  - `step` — Port increment per job number
+- `model_fallbacks` — Model availability fallback chain (e.g., if Fable unavailable, try Sonnet → Opus → Haiku)
+- `prices_usd_per_mtok` — Model pricing for cost tracking (Claude 5 family: Fable-5.1, Opus-5-5, Sonnet-5-5, Haiku-5-5)
+  - Includes input/output rates and cache read/write costs
+  - Displayed in `factory/bin/job summary` per model
 
 ## Key Scripts
 
@@ -157,7 +178,10 @@ Jobs respect `concurrency` limit. Run `factory/bin/job queue` to see: `new` (que
 - `factory/bin/job merge` syncs with base, re-runs gate, then `gh pr merge`
 
 ### Model Routing
-Reviewers inherit models from `routing` and `surface_reviewers` in config.json. Builder always uses the job's assigned model (from `routing` by risk). Intake and approver models are fixed (Fable, Opus) in agent definitions.
+- **Builder** — Model chosen from `routing` by intake risk assessment (low/medium/high). Falls back via `model_fallbacks` if unavailable.
+- **Reviewers** — Models from `surface_reviewers` by risk surface (ui, security). Each reviewer type (code, ux, ui, security) has assigned model.
+- **Fixed agents** — Intake (Fable-5.1), Spec-writer (Opus-5-5), Approver (Opus-5-5) have hardcoded models in agent definitions.
+- **Fallbacks** — All agents respect `model_fallbacks` chain if primary model is unavailable.
 
 ### Worktree Isolation
 Jobs run in isolated worktrees (`.worktrees/<job-id>/`) on independent `factory/<job-id>` branches. This ensures:
@@ -165,6 +189,14 @@ Jobs run in isolated worktrees (`.worktrees/<job-id>/`) on independent `factory/
 - Multiple concurrent jobs don't collide
 - Stale branches can be cleaned up without affecting active jobs
 - Resume works because state is persistent across sessions
+
+### Label Lifecycle
+GitHub labels are applied at key transitions:
+- **`factory`** — Added by user to trigger intake
+- **`factory:needs-info`** — Added to issue if intake asks author a question
+- **`factory:pr-ready`** — Added to PR when approver escalates (needs-human stage)
+- **`factory:needs-human`** — Added to issue when job moves to needs-human stage
+- **`factory:reviewed`** — Added to both PR and issue after successful merge
 
 ## Development Workflow
 
@@ -184,7 +216,31 @@ When editing `factory/bin/` scripts:
 - **Change quality checks** — Edit `factory/check.sh` (protected path); gate re-runs it on next build
 - **Update agent definitions** — Edit `.claude/agents/*.md` or `.claude/skills/factory/SKILL.md`
 - **Inspect job state** — `cat factory/jobs/<job-id>/job.json` and read stage files
-- **Monitor dashboard** — `factory/dashboard.html` renders real-time job state
+- **Monitor dashboard** — `factory/dashboard-v2.html` (recommended) or `factory/dashboard.html` for real-time job state
+- **View production checklist** — See `PRODUCTION_READY.md` for pre-launch verification
+
+### Dashboard Features
+
+**factory/dashboard-v2.html** (enhanced modern UI):
+- **Board view** — 7-column pipeline showing job flow: Intake → Spec → Build → Review → Approve → Needs-human → Done
+- **Job cards** — Click any card to open drawer with full job history
+- **Drawer** — Shows all .md files (intake, spec, build, reviews, decisions) with parsed markdown rendering
+- **Queue status panel** — Lists jobs waiting for action (needs decision or needs author reply)
+  - Click any queue item to view full details in drawer
+  - Shows relevant PR/Issue links
+  - Color-coded by action type (red=needs decision, orange=needs author)
+- **Live stats** — Running jobs, waiting items, total API cost
+- **Real-time polling** — Updates every 2 seconds
+
+Access via:
+```bash
+# Using Python 3 (built-in)
+cd factory && python3 -m http.server 8000
+
+# Or using Node.js (if available)
+cd factory && npx http-server -p 8000
+```
+Then open `http://localhost:8000/dashboard-v2.html`
 
 ### Bash Script Patterns Used
 
@@ -215,3 +271,33 @@ For resuming interrupted jobs: state lives in files, so a new session automatica
 - Factory never deploys; merges only via `gh pr merge` through approver
 - One PR per issue; at most `max_rounds` rounds per job
 - Protected paths (`factory/config.json`, `factory/check.sh`) are never modified by agents
+
+## Production Readiness
+
+Before launching the factory to your team, verify:
+
+**One-time setup:**
+```bash
+# Create GitHub labels
+gh label create factory --color 5319E7 --description "Build this with the software factory"
+gh label create factory:needs-info --color FBCA04 --description "The factory asked the author a question"
+gh label create factory:needs-human --color D93F0B --description "The factory needs a human decision on the PR"
+gh label create factory:pr-ready --color 28A745 --description "PR is ready for review by human"
+gh label create factory:reviewed --color E83E8C --description "Factory has reviewed this PR"
+
+# Verify gate works locally
+bash factory/checks.sh
+```
+
+**Before first run:**
+- [ ] `factory/config.json` has correct:
+  - `base_branch` matches your repo's main branch
+  - `concurrency` appropriate for team size
+  - `routing` uses available models (Fable-5.1, Opus-5-5, Sonnet-5-5, Haiku-5-5)
+  - `prices_usd_per_mtok` matches current Claude pricing
+- [ ] `.gitignore` includes `/factory/jobs/` and `/.worktrees/`
+- [ ] `factory/checks.sh` passes when run manually
+- [ ] Dashboard loads and shows job state
+- [ ] Gate is wired correctly in `factory/check.sh`
+
+**See PRODUCTION_READY.md for a complete 14-point checklist** covering configuration, scripts, agents, dashboard, error recovery, concurrency, cost tracking, protected paths, GitHub integration, documentation, first run, edge cases, performance, and operations runbook.

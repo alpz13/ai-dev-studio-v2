@@ -380,27 +380,37 @@
 
         .queue-list {
             display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
+            flex-direction: column;
+            gap: 10px;
         }
 
         .queue-item {
             display: flex;
-            gap: 10px;
-            align-items: center;
-            padding: 8px 10px;
-            font-family: var(--mono);
-            font-size: 11px;
+            flex-direction: column;
+            gap: 8px;
+            padding: 12px;
             background: var(--card);
             border: 1px solid var(--line);
-            border-radius: 4px;
-            border-left: 3px solid var(--faint);
+            border-radius: 6px;
+            border-left: 4px solid var(--faint);
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
         }
 
-        .queue-item.new { border-left-color: var(--active); }
-        .queue-item.resume { border-left-color: var(--pass); }
-        .queue-item.hold { border-left-color: var(--changes); }
-        .queue-item.wait { border-left-color: var(--human); }
+        .queue-item:hover {
+            background: var(--card-hover);
+            transform: translateX(2px);
+        }
+
+        .queue-item.wait-human { border-left-color: var(--human); }
+        .queue-item.wait-info { border-left-color: var(--changes); }
+
+        .queue-item-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            justify-content: space-between;
+        }
 
         .queue-action {
             color: var(--faint);
@@ -408,12 +418,55 @@
             text-transform: uppercase;
             font-size: 9px;
             letter-spacing: 0.05em;
+            padding: 2px 6px;
+            border-radius: 3px;
+            background: color-mix(in srgb, var(--faint) 10%, transparent);
         }
 
-        .queue-action.new { color: var(--active); }
-        .queue-action.resume { color: var(--pass); }
-        .queue-action.hold { color: var(--changes); }
-        .queue-action.wait { color: var(--human); }
+        .queue-action.wait-human {
+            color: var(--human);
+            background: color-mix(in srgb, var(--human) 16%, transparent);
+        }
+
+        .queue-action.wait-info {
+            color: var(--changes);
+            background: color-mix(in srgb, var(--changes) 16%, transparent);
+        }
+
+        .queue-item-title {
+            font-size: 12px;
+            color: var(--text);
+            font-weight: 500;
+            margin: 0;
+        }
+
+        .queue-item-meta {
+            display: flex;
+            gap: 12px;
+            font-family: var(--mono);
+            font-size: 11px;
+            color: var(--muted);
+            flex-wrap: wrap;
+        }
+
+        .queue-item-link {
+            color: var(--active);
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .queue-item-link:hover {
+            text-decoration: underline;
+        }
+
+        .queue-item-action {
+            color: var(--muted);
+            font-size: 11px;
+            font-family: var(--mono);
+            line-height: 1.4;
+        }
 
         @media (max-width: 1100px) {
             .board {
@@ -422,6 +475,214 @@
             }
 
             .col-head::after { display: none; }
+        }
+
+        /* Drawer */
+        .drawer-backdrop {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.6);
+            display: none;
+            z-index: 999;
+        }
+
+        .drawer-backdrop.open { display: block; }
+
+        .drawer {
+            position: fixed;
+            right: 0;
+            top: 0;
+            bottom: 0;
+            width: 90vw;
+            max-width: 1200px;
+            background: var(--bg);
+            border-left: 1px solid var(--line);
+            display: flex;
+            transform: translateX(100%);
+            transition: transform 0.3s ease;
+            z-index: 1000;
+        }
+
+        .drawer.open { transform: translateX(0); }
+
+        .drawer-header {
+            padding: 20px 24px;
+            border-bottom: 1px solid var(--line);
+            background: var(--panel);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .drawer-header h2 {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        .drawer-close {
+            background: none;
+            border: none;
+            color: var(--muted);
+            font-size: 20px;
+            cursor: pointer;
+            padding: 0;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .drawer-close:hover { color: var(--text); }
+
+        .drawer-content {
+            display: flex;
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+        }
+
+        .drawer-files {
+            width: 220px;
+            border-right: 1px solid var(--line);
+            overflow-y: auto;
+            background: var(--card);
+        }
+
+        .file-list {
+            list-style: none;
+            margin: 0;
+            padding: 8px 0;
+        }
+
+        .file-item {
+            padding: 10px 12px;
+            border-left: 3px solid transparent;
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease;
+            color: var(--muted);
+            font-size: 12px;
+            font-family: var(--mono);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .file-item:hover {
+            background: var(--card-hover);
+            color: var(--text);
+        }
+
+        .file-item.active {
+            background: color-mix(in srgb, var(--active) 15%, transparent);
+            border-left-color: var(--active);
+            color: var(--active);
+        }
+
+        .drawer-view {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px;
+            background: var(--bg);
+        }
+
+        .file-content {
+            max-width: 680px;
+            line-height: 1.65;
+        }
+
+        .file-content h1, .file-content h2, .file-content h3, .file-content h4 {
+            line-height: 1.3;
+            margin: 1.6em 0 0.5em;
+        }
+
+        .file-content h1 { font-size: 20px; }
+        .file-content h2 { font-size: 15px; }
+        .file-content h3 { font-size: 14px; color: var(--muted); }
+        .file-content > :first-child { margin-top: 0; }
+        .file-content p, .file-content ul, .file-content ol, .file-content blockquote, .file-content pre, .file-content table {
+            margin: 0 0 0.9em;
+        }
+        .file-content ul, .file-content ol { padding-left: 1.3em; }
+        .file-content li { margin: 0.2em 0; }
+        .file-content code {
+            font-family: var(--mono);
+            font-size: 12px;
+            background: var(--card);
+            padding: 1px 5px;
+            border-radius: 4px;
+        }
+        .file-content pre {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 12px 14px;
+            overflow-x: auto;
+        }
+        .file-content pre code {
+            background: none;
+            padding: 0;
+        }
+        .file-content blockquote {
+            border-left: 2px solid var(--line);
+            padding-left: 12px;
+            color: var(--muted);
+        }
+        .file-content a { color: var(--active); }
+        .file-content table {
+            border-collapse: collapse;
+            font-size: 13px;
+            display: block;
+            overflow-x: auto;
+        }
+        .file-content th, .file-content td {
+            border: 1px solid var(--line);
+            padding: 5px 9px;
+            text-align: left;
+        }
+
+        .verdict {
+            display: inline-block;
+            font-family: var(--mono);
+            font-size: 12px;
+            font-weight: 600;
+            padding: 4px 10px;
+            border-radius: 6px;
+            margin-bottom: 14px;
+        }
+
+        .verdict + * { margin-top: 0.4em; }
+
+        .file-content .head {
+            font-family: var(--mono);
+            font-size: 12px;
+            color: var(--muted);
+            margin: -6px 0 14px;
+            white-space: pre-line;
+        }
+
+        .verdict.good {
+            color: var(--pass);
+            background: color-mix(in srgb, var(--pass) 14%, transparent);
+        }
+
+        .verdict.warn {
+            color: var(--changes);
+            background: color-mix(in srgb, var(--changes) 16%, transparent);
+        }
+
+        .verdict.stop {
+            color: var(--human);
+            background: color-mix(in srgb, var(--human) 16%, transparent);
+        }
+
+        .file-loading {
+            color: var(--muted);
+            font-style: italic;
         }
 
         @media (max-width: 768px) {
@@ -442,6 +703,15 @@
 
             .banner { margin: 12px 16px 0; }
             .queue-panel { margin: 0 16px 24px; }
+
+            .drawer {
+                width: 100vw;
+                max-width: 100vw;
+            }
+
+            .drawer-files {
+                width: 150px;
+            }
         }
     </style>
 </head>
@@ -456,11 +726,7 @@
         </div>
         <div class="stat">
             <div class="stat-value" id="waiting">0</div>
-            <div class="stat-label">Waiting</div>
-        </div>
-        <div class="stat">
-            <div class="stat-value" id="queued">0</div>
-            <div class="stat-label">Queued</div>
+            <div class="stat-label">Waiting for Action</div>
         </div>
         <div class="stat">
             <div class="stat-value" id="cost">$0.00</div>
@@ -481,6 +747,25 @@
     <h3 class="panel-title">📋 Queue Status</h3>
     <div class="queue-list" id="queueList"></div>
 </section>
+
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+
+<div class="drawer" id="drawer">
+    <div style="display: flex; flex-direction: column; width: 100%;">
+        <div class="drawer-header">
+            <h2 id="drawerTitle">Job Details</h2>
+            <button class="drawer-close" id="drawerClose">✕</button>
+        </div>
+        <div class="drawer-content">
+            <div class="drawer-files">
+                <ul class="file-list" id="fileList"></ul>
+            </div>
+            <div class="drawer-view" id="drawerView">
+                <p class="file-loading">Select a file to view</p>
+            </div>
+        </div>
+    </div>
+</div>
 
 <script>
     const POLL_INTERVAL = 2000
@@ -524,8 +809,8 @@
             const doc = new DOMParser().parseFromString(listing, 'text/html')
             const ids = [...doc.querySelectorAll('a')]
                 .map(a => decodeURIComponent(a.getAttribute('href')))
-                .filter(h => h.endsWith('/') && !h.includes('..') && !h.includes('.'))
-                .map(h => h.slice(0, -1))
+                .filter(h => h.endsWith('/') && h !== './' && h !== '../' && !h.startsWith('..'))
+                .map(h => h.replace(/^\.\//, '').slice(0, -1))
                 .filter(h => h.length > 0 && /^[\w\-]+$/.test(h))
                 .sort()
 
@@ -554,17 +839,19 @@
         }
     }
 
-    // Load queue data - derive from loaded jobs
+    // Load queue data - show jobs waiting for user action
     async function loadQueueData() {
         try {
-            // Build queue data from the jobs that are already loaded
-            queueData = jobs.map(job => ({
-                action: job.stage === 'merged' ? 'skip' : job.stage === 'needs-human' || job.stage === 'needs-info' ? 'wait' : 'resume',
-                issue: String(job.issue),
-                job: job.id,
-                stage: job.stage,
-                note: job.title
-            }))
+            // Show only jobs that need attention: waiting for author response or human decision
+            queueData = jobs
+                .filter(job => ['needs-human', 'needs-info'].includes(job.stage))
+                .map(job => ({
+                    action: job.stage === 'needs-human' ? 'wait-human' : 'wait-info',
+                    issue: String(job.issue),
+                    job: job.id,
+                    stage: job.stage,
+                    note: job.title
+                }))
             return queueData
         } catch (err) {
             console.error('Failed to load queue:', err)
@@ -637,7 +924,7 @@
         ].join('')
 
         return `
-            <article class="card ${live ? 'live' : ''} ${human ? 'human' : ''} ${done ? 'done' : ''} ${esc(job.stage)}">
+            <article class="card ${live ? 'live' : ''} ${human ? 'human' : ''} ${done ? 'done' : ''} ${esc(job.stage)}" data-job-id="${esc(job.id)}" style="cursor: pointer;">
                 <div class="card-top">
                     ${live ? '<span class="pulse" aria-label="running"></span>' : ''}
                     <span class="job-id" title="${esc(job.id)}">${esc(job.id)}</span>
@@ -688,30 +975,74 @@
         const queueList = document.getElementById('queueList')
 
         if (queueData.length === 0) {
-            queueList.innerHTML = '<div style="color: var(--faint); font-size: 11px;">No queue data</div>'
+            queueList.innerHTML = '<div style="color: var(--faint); font-size: 11px; padding: 8px;">No items waiting for action</div>'
             return
         }
 
-        const html = queueData.slice(0, 15).map(item => `
-            <div class="queue-item ${esc(item.action)}">
-                <span class="queue-action ${esc(item.action)}">${esc(item.action).toUpperCase()}</span>
-                <span>Issue #${esc(item.issue)}</span>
-            </div>
-        `).join('')
+        const actionLabels = {
+            'wait-human': 'needs decision',
+            'wait-info': 'needs author'
+        }
+
+        const actionDescriptions = {
+            'wait-human': 'Approver escalated the PR. Review and merge, or provide feedback.',
+            'wait-info': 'Intake asked the author a question. They need to respond.'
+        }
+
+        const html = queueData.slice(0, 15).map(item => {
+            const job = jobs.find(j => j.id === item.job)
+            if (!job) return ''
+
+            const issueLink = job.issue_url
+                ? `<a href="${esc(job.issue_url)}" target="_blank" rel="noopener" class="queue-item-link">Issue #${esc(job.issue)}</a>`
+                : `<span class="queue-item-link">Issue #${esc(job.issue)}</span>`
+
+            const prLink = job.pr && job.pr_url
+                ? `<a href="${esc(job.pr_url)}" target="_blank" rel="noopener" class="queue-item-link">PR #${esc(job.pr)}</a>`
+                : ''
+
+            const actionHint = item.action === 'wait-human' && prLink
+                ? `${prLink} needs review`
+                : item.action === 'wait-info'
+                ? `${issueLink} needs reply`
+                : ''
+
+            return `
+                <div class="queue-item ${esc(item.action)}" data-job-id="${esc(item.job)}" title="Click to view full job details">
+                    <div class="queue-item-header">
+                        <p class="queue-item-title">${esc(job.title)}</p>
+                        <span class="queue-action ${esc(item.action)}">${esc(actionLabels[item.action] || item.action)}</span>
+                    </div>
+                    <div class="queue-item-meta">
+                        ${issueLink}
+                        ${prLink}
+                    </div>
+                    <div class="queue-item-action">${actionHint}</div>
+                </div>
+            `
+        }).join('')
 
         queueList.innerHTML = html
+
+        // Add click handlers to queue items
+        document.querySelectorAll('[data-job-id]').forEach(item => {
+            item.addEventListener('click', (e) => {
+                // Don't open drawer if clicking a link
+                if (e.target.closest('a')) return
+                const jobId = item.getAttribute('data-job-id')
+                openDrawer(jobId)
+            })
+        })
     }
 
     // Update stats
     function updateStats() {
         const running = jobs.filter(j => !['merged', 'rejected', 'needs-human', 'needs-info'].includes(j.stage)).length
         const waiting = jobs.filter(j => ['needs-human', 'needs-info'].includes(j.stage)).length
-        const queued = queueData.filter(q => ['new', 'hold'].includes(q.action)).length
         const cost = jobs.reduce((sum, j) => sum + Number(j.cost_usd), 0)
 
         document.getElementById('running').textContent = running
         document.getElementById('waiting').textContent = waiting
-        document.getElementById('queued').textContent = queued
         document.getElementById('cost').textContent = `$${cost.toFixed(2)}`
         document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString()
     }
@@ -725,6 +1056,7 @@
             renderBoard()
             renderQueue()
             updateStats()
+            attachCardListeners()
             status.className = 'status'
         } catch (err) {
             console.error('Poll error:', err)
@@ -733,9 +1065,200 @@
         }
     }
 
+    // Drawer functions
+    function closeDrawer() {
+        document.getElementById('drawer').classList.remove('open')
+        document.getElementById('drawerBackdrop').classList.remove('open')
+    }
+
+    function openDrawer(jobId) {
+        document.getElementById('drawerTitle').textContent = `Job: ${esc(jobId)}`
+        document.getElementById('drawerView').innerHTML = '<p class="file-loading">Loading files...</p>'
+        document.getElementById('fileList').innerHTML = ''
+        document.getElementById('drawer').classList.add('open')
+        document.getElementById('drawerBackdrop').classList.add('open')
+        loadJobFiles(jobId)
+    }
+
+    async function loadJobFiles(jobId) {
+        try {
+            const response = await fetch(`jobs/${jobId}/`, { cache: 'no-store' })
+            if (!response.ok) throw new Error(`HTTP ${response.status}`)
+            const html = await response.text()
+            const doc = new DOMParser().parseFromString(html, 'text/html')
+            const files = [...doc.querySelectorAll('a')]
+                .map(a => decodeURIComponent(a.getAttribute('href')))
+                .filter(h => h.endsWith('.md'))
+                .sort()
+
+            if (files.length === 0) {
+                document.getElementById('fileList').innerHTML = '<li class="file-item">No files found</li>'
+                return
+            }
+
+            const fileList = document.getElementById('fileList')
+            fileList.innerHTML = files
+                .map(f => {
+                    const displayName = f.split('/').pop()
+                    return `<li class="file-item" data-file="${esc(f)}">${esc(displayName)}</li>`
+                })
+                .join('')
+
+            // Auto-load first file
+            if (files.length > 0) {
+                loadJobFile(jobId, files[0])
+            }
+
+            // Attach file click listeners
+            document.querySelectorAll('.file-item').forEach(item => {
+                item.addEventListener('click', async () => {
+                    document.querySelectorAll('.file-item').forEach(i => i.classList.remove('active'))
+                    item.classList.add('active')
+                    const file = item.getAttribute('data-file')
+                    await loadJobFile(jobId, file)
+                })
+            })
+        } catch (err) {
+            console.error('Failed to load job files:', err)
+            document.getElementById('fileList').innerHTML = `<li class="file-item">Error: ${esc(err.message)}</li>`
+        }
+    }
+
+    // Markdown parser
+    function parseMarkdown(src) {
+        const lines = src.replace(/\r/g, '').split('\n')
+        let i = 0
+        let html = ''
+        const first = (lines[0] || '').trim()
+
+        // Check for verdict/status line
+        const isVerdict = /^(VERDICT|GATE|APPROVE|ESCALATE|REJECT|ACCEPT|DECISION|STATUS):\s*/.test(first)
+        const verdictType = /^(VERDICT:\s*PASS|GATE:\s*PASS|APPROVE|STATUS:\s*READY|DECISION:\s*ACCEPT)$/.test(first) ? 'good'
+            : /^(VERDICT:\s*CHANGES|DECISION:\s*NEEDS-INFO)$/.test(first) ? 'warn'
+            : /^(ESCALATE|REJECTED|STATUS:\s*BLOCKED|GATE:\s*FAIL|DECISION:\s*REJECT)$/.test(first) ? 'stop' : null
+
+        if (isVerdict && verdictType) {
+            html += `<div class="verdict ${verdictType}">${esc(first)}</div>`
+            i = 1
+            const extra = []
+            while (i < lines.length && /^[A-Z-]+:\s/.test(lines[i])) extra.push(lines[i++])
+            if (extra.length) html += `<div class="head">${esc(extra.join('\n'))}</div>`
+        }
+
+        const isList = (l) => /^\s*([-*+]|\d+\.)\s+/.test(l)
+        const isBlockStart = (l) => /^(#{1,6}\s|```|\s*>|\|)/.test(l) || isList(l)
+
+        while (i < lines.length) {
+            const line = lines[i]
+            if (!line.trim()) { i++; continue }
+
+            if (line.startsWith('```')) {
+                const body = []
+                i++
+                while (i < lines.length && !lines[i].startsWith('```')) body.push(lines[i++])
+                i++
+                html += `<pre><code>${esc(body.join('\n'))}</code></pre>`
+                continue
+            }
+
+            const h = line.match(/^(#{1,6})\s+(.*)$/)
+            if (h) {
+                const n = Math.min(h[1].length, 4)
+                html += `<h${n}>${escapeInline(h[2])}</h${n}>`
+                i++
+                continue
+            }
+
+            if (/^\s*>/.test(line)) {
+                const body = []
+                while (i < lines.length && /^\s*>/.test(lines[i])) body.push(lines[i++].replace(/^\s*>\s?/, ''))
+                html += `<blockquote>${parseMarkdown(body.join('\n'))}</blockquote>`
+                continue
+            }
+
+            if (line.startsWith('|')) {
+                const rows = []
+                while (i < lines.length && lines[i].startsWith('|')) rows.push(lines[i++])
+                const cells = (r) => r.replace(/^\||\|$/g, '').split('|').map((c) => escapeInline(c.trim()))
+                const body = rows.filter((r) => !/^\|[\s:|-]+\|$/.test(r))
+                html += '<table>' + body.map((r, n) => `<tr>${cells(r).map((c) => n ? `<td>${c}</td>` : `<th>${c}</th>`).join('')}</tr>`).join('') + '</table>'
+                continue
+            }
+
+            if (isList(line)) {
+                const ordered = /^\s*\d+\./.test(line)
+                const items = []
+                while (i < lines.length && (isList(lines[i]) || (/^\s{2,}\S/.test(lines[i]) && items.length))) {
+                    const l = lines[i++]
+                    if (isList(l)) items.push({ indent: l.match(/^\s*/)[0].length, text: l.replace(/^\s*([-*+]|\d+\.)\s+/, '') })
+                    else items[items.length - 1].text += ' ' + l.trim()
+                }
+                const lis = items.map(({ indent, text }) => {
+                    const style = indent ? ` style="margin-left:${indent * 0.6}em"` : ''
+                    return `<li${style}>${escapeInline(text)}</li>`
+                }).join('')
+                html += ordered ? `<ol>${lis}</ol>` : `<ul>${lis}</ul>`
+                continue
+            }
+
+            const para = []
+            while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i])) para.push(lines[i++])
+            html += `<p>${escapeInline(para.join(' '))}</p>`
+        }
+
+        return html
+    }
+
+    function escapeInline(s) {
+        const codes = []
+        s = esc(s).replace(/`([^`]+)`/g, (_, c) => ` ${codes.push(c) - 1} `)
+        s = s
+            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+            .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
+            .replace(/\[([^\]]+)\]\(((?:https?:\/\/|\.{0,2}\/|#)[^)\s]*)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+        return s.replace(/ (\d+) /g, (_, i) => `<code>${codes[i]}</code>`)
+    }
+
+    async function loadJobFile(jobId, file) {
+        try {
+            document.getElementById('drawerView').innerHTML = '<p class="file-loading">Loading...</p>'
+            const response = await fetch(`jobs/${jobId}/${file}`, { cache: 'no-store' })
+            if (!response.ok) throw new Error(`HTTP ${response.status}`)
+            const content = await response.text()
+            document.getElementById('drawerView').innerHTML = `<div class="file-content">${parseMarkdown(content)}</div>`
+        } catch (err) {
+            console.error('Failed to load file:', err)
+            document.getElementById('drawerView').innerHTML = `<p class="file-loading">Error: ${esc(err.message)}</p>`
+        }
+    }
+
+    function attachCardListeners() {
+        document.querySelectorAll('.card').forEach(card => {
+            const jobId = card.getAttribute('data-job-id')
+            if (jobId) {
+                card.addEventListener('click', (e) => {
+                    // Don't open drawer if clicking action buttons
+                    if (e.target.classList.contains('action-btn')) return
+                    openDrawer(jobId)
+                })
+            }
+        })
+    }
+
     // Initial load and polling
     poll()
     setInterval(poll, POLL_INTERVAL)
+
+    // Drawer controls
+    document.getElementById('drawerClose').addEventListener('click', closeDrawer)
+    document.getElementById('drawerBackdrop').addEventListener('click', closeDrawer)
+
+    // ESC key closes drawer
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            closeDrawer()
+        }
+    })
 </script>
 
 </body>

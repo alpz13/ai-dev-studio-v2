@@ -54,10 +54,10 @@ main() {
   local risk_name
   risk_name=$(jq -r '.risk' <<< "$intake")
 
-  risk=$(jq ".routing[\"$risk_name\"]" "$config_data")
+  risk=$(echo "$config_data" | jq ".routing[\"$risk_name\"]")
   if [[ "$risk" == "null" ]]; then
     local available_risks
-    available_risks=$(jq -r '.routing | keys | join(", ")' "$config_data")
+    available_risks=$(echo "$config_data" | jq -r '.routing | keys | join(", ")')
     die "risk '$risk_name' isn't in config.json routing ($available_risks)"
   fi
 
@@ -69,10 +69,10 @@ main() {
   surfaces=$(jq -r '.surfaces[]' <<< "$intake")
   while IFS= read -r surface; do
     local extra
-    extra=$(jq ".surface_reviewers[\"$surface\"]" "$config_data")
+    extra=$(echo "$config_data" | jq ".surface_reviewers[\"$surface\"]")
     if [[ "$extra" == "null" ]]; then
       local available_surfaces
-      available_surfaces=$(jq -r '.surface_reviewers | keys | join(", ")' "$config_data")
+      available_surfaces=$(echo "$config_data" | jq -r '.surface_reviewers | keys | join(", ")')
       die "surface '$surface' isn't in config.json surface_reviewers ($available_surfaces)"
     fi
     reviewers=$(jq -s '.[0] * .[1]' <(echo "$reviewers") <(echo "$extra"))

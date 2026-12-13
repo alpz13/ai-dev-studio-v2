@@ -6,7 +6,9 @@
   "labels": {
     "queue": "factory",
     "needs_info": "factory:needs-info",
-    "needs_human": "factory:needs-human"
+    "needs_human": "factory:needs-human",
+    "pr_ready": "factory:pr-ready",
+    "reviewed": "factory:reviewed"
   },
   "routing": {
     "low":    { "code": "haiku" },

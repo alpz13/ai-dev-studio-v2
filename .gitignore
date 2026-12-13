@@ -1,0 +1,17 @@
+# Factory runtime state - never commit
+factory/jobs/
+.worktrees/
+
+# IDE and OS
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+*.iml

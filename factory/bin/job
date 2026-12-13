@@ -737,15 +737,17 @@ cmd_advance() {
       pr=$(echo "$job_data" | jq -r '.pr // empty')
 
       if [[ -n "$pr" ]]; then
-        # Mark PR ready if draft
+        # Mark PR ready for review if currently draft, then add label
         local is_draft
         is_draft=$(gh pr view "$pr" --json isDraft --jq '.isDraft')
         if [[ "$is_draft" == "true" ]]; then
           gh pr ready "$pr" -q
         fi
         gh_comment pr "$pr" "### Factory: needs a human\n\n$body"
-        # Add PR-ready label
-        gh pr edit "$pr" --add-label "factory:pr-ready" -q
+        # Add pr_ready label to indicate it's ready for human review
+        local pr_ready_label
+        pr_ready_label=$(jq -r '.labels.pr_ready' "$CONFIG" | tr -d '\r')
+        gh pr edit "$pr" --add-label "$pr_ready_label" -q
       else
         gh_comment issue "$(echo "$job_data" | jq -r '.issue')" "### Factory: needs a human\n\n$body"
       fi
@@ -817,11 +819,13 @@ cmd_merge() {
   # Delete branch
   git push origin --delete "$(echo "$job_data" | jq -r '.branch')" -q 2>/dev/null || true
 
-  # Add factory:reviewed label to PR and issue
-  gh pr edit "$pr" --add-label "factory:reviewed" -q
+  # Mark PR as reviewed by factory and add label to issue
+  local reviewed_label
+  reviewed_label=$(jq -r '.labels.reviewed' "$CONFIG" | tr -d '\r')
+  gh pr edit "$pr" --add-label "$reviewed_label" -q
   local issue
   issue=$(echo "$job_data" | jq -r '.issue')
-  gh issue edit "$issue" --add-label "factory:reviewed" -q
+  gh issue edit "$issue" --add-label "$reviewed_label" -q
 
   # Close the issue
   gh issue close "$issue" -q
